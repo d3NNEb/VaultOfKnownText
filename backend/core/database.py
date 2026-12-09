@@ -160,6 +160,21 @@ def initialize_database(database_path: Path) -> None:
                 "ALTER TABLE conversations ADD COLUMN library_id "
                 "INTEGER REFERENCES libraries(id) ON DELETE CASCADE"
             )
+        library_count = connection.execute(
+            "SELECT COUNT(*) AS count FROM libraries"
+        ).fetchone()["count"]
+        if library_count == 1:
+            connection.execute(
+                """
+                UPDATE conversations
+                SET library_id = (SELECT id FROM libraries LIMIT 1)
+                WHERE library_id IS NULL
+                """
+            )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_conversations_library_updated "
+            "ON conversations(library_id, updated_at DESC)"
+        )
         connection.execute(
             "UPDATE schema_info SET version = ?",
             (SCHEMA_VERSION,),
