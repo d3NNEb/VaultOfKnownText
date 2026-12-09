@@ -23,13 +23,13 @@ class EngineManager:
 
     def select_provider(self, provider_id: str, config: dict | None = None) -> None:
         """Switch providers at runtime; callers must stop active jobs first."""
+        # Construct first so a bad selection does not destroy the working provider.
+        candidate = self.registry.create(provider_id, config or {})
         if self._engine is not None:
             self._engine.close()
-            self._engine = None
         self.provider_id = provider_id
         self.config = config or {}
-        # Validate selection immediately, not on the first user query.
-        self._engine = self.registry.create(self.provider_id, self.config)
+        self._engine = candidate
 
     def close(self) -> None:
         if self._engine is not None:
