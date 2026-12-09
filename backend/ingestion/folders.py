@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 from contextlib import nullcontext
 from typing import Any
@@ -75,7 +76,7 @@ def remove_watched_folder(database_path: Path, folder_id: int) -> bool:
         return cursor.rowcount > 0
 
 
-def sync_folder(
+def _sync_folder(
     database_path: Path,
     folder_id: int,
     engine: Any | None = None,
@@ -189,3 +190,25 @@ def sync_folder(
             summary["deleted"] = len(stale_ids)
 
     return summary
+
+
+_SYNC_LOCK = threading.RLock()
+
+
+def sync_folder(
+    database_path: Path,
+    folder_id: int,
+    engine: Any | None = None,
+    *,
+    engine_lock: Any | None = None,
+    batch_size: int = 32,
+) -> dict[str, Any]:
+    """Serialize folder scans so manual sync and background polling cannot race."""
+    with _SYNC_LOCK:
+        return _sync_folder(
+            database_path,
+            folder_id,
+            engine,
+            engine_lock=engine_lock,
+            batch_size=batch_size,
+        )
