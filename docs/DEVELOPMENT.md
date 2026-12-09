@@ -5,6 +5,7 @@
 - Windows 10/11 x64
 - Node.js LTS
 - Python 3.12
+- Pinned extraction dependencies from `backend/requirements.txt`
 
 ## Run
 
@@ -13,15 +14,21 @@ npm install
 npm run dev
 ```
 
-On Windows, the development launcher uses `py -3.12`. Set `VOKT_PYTHON` to an explicit interpreter path if needed.
+On Windows, the development launcher uses `py -3.12`. Set `VOKT_PYTHON` to an explicit interpreter path if needed. Install backend dependencies with `py -3.12 -m pip install -r backend/requirements.txt`.
 
 ## Current milestone
 
-M1 established the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. M2 now adds a provider-neutral inference contract, an explicit provider registry, a selectable engine manager, and the first llama.cpp HTTP adapter. The model server process supervisor, packaged runtime, and model artifacts are still pending.
+M1 established the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. M2 added the provider-neutral inference contract, llama.cpp adapter, supervised CUDA/CPU servers, and pinned model acquisition; local chat and embedding inference have now been validated. M3 begins read-only document extraction for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. Database ingestion, chunking, vector indexing, and retrieval are not yet wired up.
 
 ## Tests
 
-Run the Python backend tests from the repository root:
+Install the pinned extraction dependencies first, then run the Python backend tests from the repository root:
+
+```powershell
+py -3.12 -m pip install -r backend/requirements.txt
+```
+
+
 
 \`\`\`powershell
 py -3.12 -m unittest discover -s tests -v
