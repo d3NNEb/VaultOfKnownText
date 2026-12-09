@@ -452,16 +452,25 @@ function renderAssistantResponse(response, sources) {
     .filter(Boolean);
 
   const topicMatch = response.match(/^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?):?\*\*/);
-  if (topicMatch) {
-    const topic = topicMatch[1].trim().replace(/\s+/g, ' ');
-    const explore = createElement('button', 'inline-explore-button', 'Explore ' + topic);
-    explore.type = 'button';
-    explore.addEventListener('click', () => {
-      const prompt = 'Expand on ' + topic + ' with additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.';
-      submitChatQuestion({ preventDefault() {} }, prompt);
-    });
-    controls.append(explore);
-  }
+  const topic = topicMatch
+    ? topicMatch[1].trim().replace(/\s+/g, ' ')
+    : null;
+  const exploreLabel = topic ? 'Explore ' + topic : 'Explore More';
+  const explore = createElement('button', 'inline-explore-button', exploreLabel);
+  explore.type = 'button';
+  explore.addEventListener('click', () => {
+    const responseContext = response
+      .replace(/\[S\d+\]/g, '')
+      .replace(/\*\*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 1200);
+    const prompt = topic
+      ? 'Explore ' + topic + ' further using additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.'
+      : 'Explore this part of my previous answer in more depth, using only additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.\n\nAnswer section to expand: ' + responseContext;
+    submitChatQuestion({ preventDefault() {} }, prompt);
+  });
+  controls.append(explore);
 
   if (resolvedSources.length) {
     resolvedSources.forEach((source, index) => {
