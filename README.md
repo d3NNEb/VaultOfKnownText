@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop knowledge assistant. Index local documents, ask questions across the collection, and receive answers grounded in cited source passages.
 
-**Status:** Early development. The desktop/backend foundation, SQLite database, provider abstraction, supervised llama.cpp CUDA/CPU runtime, pinned runtime acquisition, and resumable SHA-256-verified model downloader are in place. Local model chat and embedding inference have been validated on the development machine. Read-only text extractors, metadata-aware chunking, SHA-256 change detection, transactional SQLite ingestion, FTS5 indexing, and batched local embedding persistence are implemented for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. Embeddings are stored as little-endian float32 vectors with dimension metadata. Folder monitoring, grounded answer generation, and desktop UI integration are still in progress.
+**Status:** Early development. The desktop/backend foundation, SQLite database, provider abstraction, supervised llama.cpp CUDA/CPU runtime, pinned runtime acquisition, and resumable SHA-256-verified model downloader are in place. Local model chat and embedding inference have been validated on the development machine. Read-only text extractors, metadata-aware chunking, SHA-256 change detection, transactional SQLite ingestion, FTS5 indexing, batched local embedding persistence, and hybrid keyword/semantic retrieval with source-location results are implemented for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. Embeddings are stored as little-endian float32 vectors with dimension metadata. Hybrid search combines FTS5 keyword ranking and vector cosine similarity using reciprocal-rank fusion. Folder monitoring, grounded answer generation, and desktop UI integration are still in progress.
 
 ## Product goals
 
@@ -25,6 +25,7 @@ An offline-first Windows desktop knowledge assistant. Index local documents, ask
 - Paragraph-aware chunking with source metadata preservation
 - Transactional document ingestion, SHA-256 change detection, and SQLite FTS5 indexing
 - Batched local embedding generation and transactional float32 vector persistence
+- Hybrid retrieval combining FTS5 keyword ranking and vector cosine similarity with reciprocal-rank fusion
 - Watchdog-based folder monitoring
 
 ## Development prerequisites
