@@ -83,6 +83,21 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(status.state, "partial")
         self.assertEqual(status.capabilities, ("chat",))
 
+    def test_empty_health_response_is_not_treated_as_ready(self):
+        engine = LlamaCppEngine()
+        with patch.object(engine, "_request", return_value={}):
+            self.assertFalse(engine._healthy(engine.chat_url))
+
+    def test_invalid_provider_switch_preserves_current_provider(self):
+        registry = EngineRegistry()
+        registry.register("dummy", lambda config: DummyEngine())
+        manager = EngineManager(registry=registry)
+        manager.select_provider("dummy")
+        with self.assertRaises(ValueError):
+            manager.select_provider("missing")
+        self.assertEqual(manager.provider_id, "dummy")
+        self.assertEqual(manager.engine.chat([{"role": "user", "content": "hi"}]), "dummy response")
+
 
 if __name__ == "__main__":
     unittest.main()
