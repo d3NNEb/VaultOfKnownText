@@ -122,7 +122,7 @@ class ModelDownloaderTests(unittest.TestCase):
                 self.lock_path, self.manifest_path, self.data_root,
                 only={"answer-default"}, progress=False,
             )
-        self.assertEqual(installed, [target])
+        self.assertEqual(installed, [target.resolve()])
 
     def test_resumes_partial_file_using_range_and_if_range(self):
         target = self.data_root / "models/llm/answer-model.gguf"
