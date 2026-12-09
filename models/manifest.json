@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "status": "planned",
+  "offlineRuntime": true,
+  "models": [
+    {
+      "id": "embedding-default",
+      "role": "embeddings",
+      "name": "BAAI/bge-small-en-v1.5",
+      "format": "sentence-transformers",
+      "dimensions": 384,
+      "license": "MIT",
+      "artifact": "models/embedding/bge-small-en-v1.5"
+    },
+    {
+      "id": "answer-default",
+      "role": "generation",
+      "name": "Qwen 4B-class instruction model",
+      "format": "GGUF",
+      "quantization": "Q4",
+      "license": "To be verified for the exact pinned model artifact",
+      "artifact": "models/llm/answer-model.gguf"
+    }
+  ],
+  "note": "Model binaries are not committed to Git. Release packaging must use pinned, license-verified artifacts. The installed application must never download models."
+}
