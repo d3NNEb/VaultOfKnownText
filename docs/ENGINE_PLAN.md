@@ -25,13 +25,14 @@ Add local text generation and semantic embeddings without introducing a cloud de
 - [x] Connect the supervisor to a llama.cpp runtime with generation/embedding processes and backend start/stop commands.
 - [x] Pin candidate Windows x64 CUDA/CPU runtime archives and model artifacts with SHA-256 hashes in `runtime/lock.json`.
 - [x] Add a build-time acquisition script that verifies SHA-256 before safe extraction and stages CUDA and CPU runtime folders.
-- [ ] Validate the pinned prerelease binaries on Windows and complete packaging validation.
-- [ ] Pin the exact Windows runtime build and model artifacts.
-- [ ] Verify real local generation and embedding round trips.
+- [x] Install the pinned b13101 Windows CUDA and CPU runtime archives; Windows execution and CUDA device enumeration have been confirmed on the development machine.
+- [x] Add a resumable model acquisition command that cross-checks the lock file against the application manifest, verifies SHA-256, and atomically installs models under per-user application data.
+- [ ] Complete clean-machine packaging validation and validate CPU fallback inference.
+- [ ] Verify real local generation and 384-dimensional embedding round trips.
 
 The process supervisor is deliberately independent of llama.cpp. The llama.cpp runtime resolves its executable from the application resource layout and model artifacts from the installed manifest and per-user data directory. Paths and endpoints are never accepted from renderer-supplied executable paths.
 
-## Initial model candidates — not yet release-pinned
+## Pinned candidate models — not yet production-approved
 
 ### Generation
 
@@ -85,10 +86,11 @@ Sources:
 1. Add a runtime manifest with exact runtime version, platform, architecture, artifact URL, checksum, and license notice.
 2. Add a backend process supervisor and health/readiness protocol, initially tested with a stub executable. **Implemented.**
 3. Integrate the chat and embedding model processes and backend lifecycle commands. **Implemented; actual binaries and models are still required for runtime validation.**
-4. Download and verify pinned Windows CUDA/CPU archives, safely extract them, and stage both runtime folders. **Implemented as a build-time script; Windows execution remains to be validated.**
-5. Validate the CUDA build and CPU fallback on Windows, then verify real local prompt/response and embedding round trips.
-6. Add a small regression corpus for grounded answer behavior before connecting generation to document retrieval.
-7. Package runtime binaries and model artifacts only after checksums, licensing, clean-machine installation, and offline operation are verified.
+4. Download and verify pinned Windows CUDA/CPU archives, safely extract them, and stage both runtime folders. **Implemented and executed successfully on Windows; CUDA device enumeration is confirmed.**
+5. Download the pinned generation and embedding GGUF artifacts into per-user data storage, resume interrupted transfers, verify SHA-256, and atomically install. **Downloader and automated tests implemented; actual model download remains to be run on Windows.**
+6. Validate real local prompt/response and embedding round trips, including CPU fallback.
+7. Add a small regression corpus for grounded answer behavior before connecting generation to document retrieval.
+8. Package runtime binaries and model artifacts only after checksums, licensing, clean-machine installation, and offline operation are verified.
 
 ## Acceptance criteria
 
