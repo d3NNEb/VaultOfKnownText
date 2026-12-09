@@ -42,7 +42,10 @@ def build_download_ssl_context() -> ssl.SSLContext:
     roots: list[str] = []
     try:
         for certificate, encoding, trust in enum_certificates("ROOT"):
-            if encoding == "x509_asn" and (trust is True or "1.3.6.1.5.5.7.3.1" in trust):
+            if encoding == "x509_asn" and (
+                trust is True
+                or (isinstance(trust, set) and "1.3.6.1.5.5.7.3.1" in trust)
+            ):
                 roots.append(der_to_pem(certificate))
     except OSError:
         # Keep the standard verified Python trust configuration if Windows
