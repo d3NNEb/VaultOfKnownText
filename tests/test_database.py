@@ -66,7 +66,7 @@ class DatabaseTests(unittest.TestCase):
                     "PRAGMA table_info(conversations)"
                 ).fetchall()
             }
-            self.assertEqual(version, 2)
+            self.assertEqual(version, 3)
             self.assertIn("library_id", columns)
             message_source_columns = {
                 row["name"] for row in migrated.execute(
