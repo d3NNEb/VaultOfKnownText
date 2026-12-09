@@ -5,9 +5,15 @@ import json
 import sys
 import traceback
 
-from backend.core.database import initialize_database
+from backend.core.database import connect, initialize_database
 from backend.core.engine_manager import EngineManager
 from backend.core.paths import ensure_app_directories
+from backend.ingestion.service import (
+    create_library,
+    delete_document,
+    get_document,
+    ingest_document,
+)
 
 
 def emit(message: dict) -> None:
@@ -23,6 +29,77 @@ def handle(message: dict, engines: EngineManager) -> bool:
         paths = ensure_app_directories()
         initialize_database(paths["database"])
         emit({"type": "initialized", "database": str(paths["database"])})
+    elif message_type == "library_create":
+        name = message.get("name")
+        if not isinstance(name, str):
+            raise ValueError("library_create requires a name string.")
+        paths = ensure_app_directories()
+        library_id = create_library(paths["database"], name)
+        emit({"type": "library_created", "library_id": library_id, "name": name.strip()})
+    elif message_type == "library_list":
+        paths = ensure_app_directories()
+        with connect(paths["database"]) as connection:
+            libraries = [
+                dict(row) for row in connection.execute(
+                    "SELECT id, name, created_at FROM libraries ORDER BY id"
+                ).fetchall()
+            ]
+        emit({"type": "library_list", "libraries": libraries})
+    elif message_type == "document_ingest":
+        library_id = message.get("library_id")
+        source_path = message.get("path")
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("document_ingest requires an integer library_id.")
+        if not isinstance(source_path, str) or not source_path.strip():
+            raise ValueError("document_ingest requires a non-empty path string.")
+        max_words = int(message.get("max_words", 450))
+        overlap_words = int(message.get("overlap_words", 60))
+        paths = ensure_app_directories()
+        result = ingest_document(
+            paths["database"],
+            library_id,
+            source_path,
+            max_words=max_words,
+            overlap_words=overlap_words,
+        )
+        emit({
+            "type": "document_ingested",
+            "request_id": message.get("request_id"),
+            "document_id": result.document_id,
+            "status": result.status,
+            "chunk_count": result.chunk_count,
+            "sha256": result.sha256,
+        })
+    elif message_type == "document_list":
+        library_id = message.get("library_id")
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("document_list requires an integer library_id.")
+        paths = ensure_app_directories()
+        with connect(paths["database"]) as connection:
+            documents = [
+                dict(row) for row in connection.execute(
+                    """
+                    SELECT d.id, d.path, d.filename, d.extension, d.sha256,
+                           d.size_bytes, d.modified_at, d.status, d.indexed_at,
+                           (SELECT COUNT(*) FROM chunks c WHERE c.document_id = d.id) AS chunk_count
+                    FROM documents d
+                    WHERE d.library_id = ?
+                    ORDER BY d.filename COLLATE NOCASE
+                    """,
+                    (library_id,),
+                ).fetchall()
+            ]
+        emit({"type": "document_list", "library_id": library_id, "documents": documents})
+    elif message_type == "document_delete":
+        library_id = message.get("library_id")
+        source_path = message.get("path")
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("document_delete requires an integer library_id.")
+        if not isinstance(source_path, str) or not source_path.strip():
+            raise ValueError("document_delete requires a non-empty path string.")
+        paths = ensure_app_directories()
+        deleted = delete_document(paths["database"], library_id, source_path)
+        emit({"type": "document_deleted", "deleted": deleted, "path": source_path})
     elif message_type == "engine_status":
         status = engines.engine.status()
         emit({
