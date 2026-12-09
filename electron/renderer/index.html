@@ -8,7 +8,20 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div class="app-shell">
+  <section id="startup-screen" class="startup-screen" aria-live="polite">
+    <div class="startup-card">
+      <div class="startup-brand">
+        <span class="brand-mark">V</span>
+        <span>VaultOfKnownText</span>
+      </div>
+      <div class="startup-spinner" aria-hidden="true"></div>
+      <h1 id="startup-heading">Preparing your workspace</h1>
+      <p id="startup-message">Starting your private, on-device knowledge assistant…</p>
+      <div id="startup-error" class="startup-error" hidden></div>
+      <button id="startup-retry" class="primary-button" type="button" hidden>Try again</button>
+    </div>
+  </section>
+  <div class="app-shell" hidden>
     <aside class="sidebar">
       <div class="brand">
         <span class="brand-mark">V</span>
@@ -37,19 +50,15 @@
       </nav>
 
       <div class="sidebar-footer">
-        <span id="status-dot" class="status-dot" aria-hidden="true"></span>
-        <div>
-          <strong id="engine-status">Connecting…</strong>
-          <small id="app-version">Version —</small>
-        </div>
+        <span class="status-dot online" aria-hidden="true"></span>
+        <div><strong>Private &amp; local</strong><small>Your data stays on this device</small></div>
       </div>
     </aside>
 
     <main class="main-content">
       <header class="topbar">
         <div>
-          <span class="topbar-kicker">PRIVATE KNOWLEDGE WORKSPACE</span>
-          <span id="connection-label" class="connection-label">CONNECTING TO LOCAL BACKEND</span>
+          <span class="topbar-kicker">YOUR PRIVATE KNOWLEDGE WORKSPACE</span>
         </div>
         <span class="offline-label"><span aria-hidden="true">●</span> OFFLINE-FIRST</span>
       </header>
@@ -59,18 +68,10 @@
           <div>
             <div class="eyebrow">YOUR DOCUMENTS. YOUR ANSWERS.</div>
             <h1>Welcome to your vault.</h1>
-            <p class="page-description">Your private workspace for searching, understanding, and asking questions about your own documents.</p>
+            <p class="page-description">A private space to organize your documents, explore what they contain, and get answers grounded in your own sources.</p>
           </div>
           <button id="refresh-button" class="secondary-button" type="button">↻ Refresh</button>
         </div>
-
-        <section class="status-banner" aria-live="polite">
-          <div class="status-symbol">✦</div>
-          <div class="status-copy">
-            <strong id="backend-heading">Starting your local workspace</strong>
-            <p id="backend-message">Connecting to the private application backend…</p>
-          </div>
-        </section>
 
         <div class="dashboard-grid">
           <section class="panel library-panel">
@@ -94,36 +95,21 @@
             <p class="panel-note" id="library-note">Your indexed documents and watched folders will appear here.</p>
           </section>
 
-          <section class="panel engine-panel">
+          <section class="panel quick-start-panel">
             <div class="panel-heading">
               <div>
-                <span class="panel-eyebrow">ON-DEVICE AI</span>
-                <h2>Local inference engine</h2>
+                <span class="panel-eyebrow">GET STARTED</span>
+                <h2>Build your knowledge base</h2>
               </div>
-              <span class="panel-icon">✧</span>
+              <span class="panel-icon">✦</span>
             </div>
-            <div class="engine-state">
-              <span id="engine-state-dot" class="state-dot"></span>
-              <strong id="engine-state">Not started</strong>
+            <p class="panel-note">Add documents directly or watch a folder to keep your library up to date automatically.</p>
+            <div class="quick-start-actions">
+              <button id="overview-add-documents" class="primary-button" type="button">＋ Add documents</button>
+              <button id="overview-add-folder" class="secondary-button" type="button">＋ Watch a folder</button>
             </div>
-            <p class="panel-note" id="engine-detail">The local model servers start only when you ask them to.</p>
-            <button id="engine-start-button" class="primary-button" type="button" disabled>Start local engine</button>
           </section>
         </div>
-
-        <section class="next-step-panel">
-          <div>
-            <span class="panel-eyebrow">UP NEXT</span>
-            <h2>Your workspace is taking shape.</h2>
-            <p>Library and engine controls are connected to the real local backend. Document management and grounded chat are the next milestones.</p>
-          </div>
-          <div class="milestone-list">
-            <div class="milestone complete"><span>✓</span><div><strong>Backend foundation</strong><small>Complete</small></div></div>
-            <div class="milestone complete"><span>✓</span><div><strong>Application shell</strong><small>In progress</small></div></div>
-            <div class="milestone"><span>02</span><div><strong>Document library</strong><small>Next milestone</small></div></div>
-            <div class="milestone"><span>03</span><div><strong>Ask your vault</strong><small>Coming after library</small></div></div>
-          </div>
-        </section>
       </section>
 
       <section class="page-content document-page" id="documents-page" hidden>
@@ -203,7 +189,7 @@
             <div id="chat-empty" class="chat-empty">
               <div class="chat-empty-mark">⌕</div>
               <h2>What would you like to know?</h2>
-              <p>Ask a question about the documents in your selected library. The local engine must be running.</p>
+              <p>Ask a question about the documents in your selected library. Answers include references to the passages they come from.</p>
             </div>
             <div id="chat-messages" class="chat-messages" aria-live="polite" hidden></div>
             <form id="chat-form" class="chat-composer">
