@@ -56,7 +56,7 @@ class LlamaCppEngine(InferenceEngine):
     def _healthy(self, base_url: str) -> bool:
         try:
             result = self._request(base_url, "/health")
-            return result.get("status") in {"ok", "healthy"} or not result
+            return result.get("status") in {"ok", "healthy"}
         except EngineError:
             return False
 
