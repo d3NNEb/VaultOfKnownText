@@ -122,7 +122,7 @@ class GroundedAnswerTests(unittest.TestCase):
         )
         self.assertEqual(second.conversation_id, first.conversation_id)
         self.assertTrue(any(
-            item["role"] == "user" and "When did the project begin?" in item["content"]
+            item["role"] == "user" and "When did it begin?" in item["content"]
             for item in self.engine.chat_messages
         ))
         self.assertTrue(any(
