@@ -137,7 +137,9 @@ def _sync_folder(
     engine_ready = False
     if engine is not None:
         try:
-            status = engine.status()
+            lock = engine_lock if engine_lock is not None else nullcontext()
+            with lock:
+                status = engine.status()
             engine_ready = status.state == "ready" and "embeddings" in status.capabilities
         except Exception as exc:
             summary["errors"].append({"path": "<inference engine>", "error": str(exc)})
