@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 from typing import Any
 
 from backend.core.database import connect
@@ -55,18 +56,30 @@ def get_conversation(
                 """
                 SELECT ms.chunk_id, ms.relevance, d.id AS document_id,
                        d.filename, d.path, c.chunk_index, c.heading,
-                       c.page_number, c.chapter, c.text AS excerpt
+                       c.page_number, c.chapter, c.text AS excerpt,
+                       ms.source_id, ms.rowid AS source_rowid
                 FROM message_sources ms
                 JOIN chunks c ON c.id = ms.chunk_id
                 JOIN documents d ON d.id = c.document_id
                 WHERE ms.message_id = ?
-                ORDER BY d.filename COLLATE NOCASE, c.chunk_index
+                ORDER BY ms.rowid
                 """,
                 (message["id"],),
             ).fetchall()
+            source_items = [dict(source) for source in sources]
+            legacy_ids = [
+                f"S{number}"
+                for number in sorted({
+                    int(value) for value in re.findall(r"\[S(\d+)\]", message["content"])
+                })
+            ]
+            for index, source in enumerate(source_items):
+                source.pop("source_rowid", None)
+                if not source.get("source_id") and index < len(legacy_ids):
+                    source["source_id"] = legacy_ids[index]
             result_messages.append({
                 **dict(message),
-                "sources": [dict(source) for source in sources],
+                "sources": source_items,
             })
 
     return {**dict(conversation), "messages": result_messages}
