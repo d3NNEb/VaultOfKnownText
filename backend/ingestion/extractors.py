@@ -265,8 +265,8 @@ def extract_document(source_path: str | Path) -> ExtractedDocument:
         elif extension in {".html", ".htm"}:
             title, blocks = _extract_html(path.read_text(encoding="utf-8-sig", errors="replace"))
         elif extension == ".rtf":
-            raw = path.read_text(encoding="utf-8", errors="replace")
-            blocks = _blocks_from_text(rtf_to_text(raw, encoding="utf-8"))
+            raw = path.read_text(encoding="cp1252", errors="replace")
+            blocks = _blocks_from_text(rtf_to_text(raw, encoding="cp1252"))
             title = ""
         elif extension == ".pdf":
             blocks = _extract_pdf(path)
