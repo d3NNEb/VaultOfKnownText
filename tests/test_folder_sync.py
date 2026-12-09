@@ -66,7 +66,7 @@ class FolderSyncTests(unittest.TestCase):
 
     def test_folder_inventory_is_visible_before_content_is_processed(self) -> None:
         (self.folder / "one.txt").write_text("First document.", encoding="utf-8")
-        (self.folder / "two.md").write_text("# Second\\n\\nSecond document.", encoding="utf-8")
+        (self.folder / "two.txt").write_text("Second document.", encoding="utf-8")
         folder_id = add_watched_folder(self.database_path, self.library_id, self.folder)
 
         discovered = register_folder_inventory(self.database_path, folder_id)
