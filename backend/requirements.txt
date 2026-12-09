@@ -1,2 +1,4 @@
-# M1 intentionally uses only the Python standard library.
-# Pin runtime dependencies as each subsequent milestone introduces them.
+# Pinned document extraction dependencies (Python 3.12).
+pypdf==7.3.1
+python-docx==1.2.0
+striprtf==0.0.35
