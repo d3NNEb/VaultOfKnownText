@@ -11,9 +11,9 @@ from backend.ingestion.folders import sync_folder
 class FolderWatcher:
     """Periodically synchronize enabled folders without writing to backend stdout."""
 
-    def __init__(self, database_path, engine, *, engine_lock=None) -> None:
+    def __init__(self, database_path, engines, *, engine_lock=None) -> None:
         self.database_path = database_path
-        self.engine = engine
+        self.engines = engines
         self.engine_lock = engine_lock
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
@@ -54,7 +54,7 @@ class FolderWatcher:
                     sync_folder(
                         self.database_path,
                         folder_id,
-                        self.engine,
+                        self.engines.engine,
                         engine_lock=self.engine_lock,
                     )
                     for folder_id in folder_ids
