@@ -155,6 +155,8 @@ def answer_question(
     ):
         raise ValueError("conversation_id must be a non-empty string when provided.")
 
+    if conversation_id is not None and conversation_id != conversation_id.strip():
+        raise ValueError("conversation_id cannot contain surrounding whitespace.")
     conversation_id = conversation_id or str(uuid.uuid4())
     history: tuple[dict[str, str], ...] = ()
     with connect(database_path) as connection:
