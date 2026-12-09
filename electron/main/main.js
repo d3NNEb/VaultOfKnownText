@@ -93,7 +93,6 @@ function createWindow() {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
-  ipcMain.handle('app:get-version', () => app.getVersion());
   ipcMain.handle('backend:status', () => ({
     running: Boolean(backend && !backend.killed)
   }));
