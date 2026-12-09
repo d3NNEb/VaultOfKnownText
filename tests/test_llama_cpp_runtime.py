@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from backend.core.process_supervisor import ProcessSupervisorError
 from backend.engines.llama_cpp_runtime import LlamaCppRuntime, LlamaCppRuntimeError
 
 
@@ -24,6 +25,20 @@ class FakeSupervisor:
     def stop(self):
         self.stopped = True
         self.running_names = ()
+
+
+class FailFirstSupervisor(FakeSupervisor):
+    def __init__(self):
+        super().__init__()
+        self.attempts = 0
+        self.attempted_specs = []
+
+    def start(self, specs):
+        self.attempts += 1
+        self.attempted_specs.append(list(specs))
+        if self.attempts == 1:
+            raise ProcessSupervisorError("CUDA DLL initialization failed")
+        super().start(specs)
 
 
 class LlamaCppRuntimeTests(unittest.TestCase):
@@ -79,6 +94,25 @@ class LlamaCppRuntimeTests(unittest.TestCase):
         self.assertTrue(self.supervisor.stopped)
         self.assertIsNone(self.runtime.chat_url)
         self.assertIsNone(self.runtime.embedding_url)
+
+    def test_cuda_start_failure_falls_back_to_cpu(self):
+        cpu_executable = Path(self.temp.name) / "cpu" / "llama-server.exe"
+        cpu_executable.parent.mkdir()
+        cpu_executable.write_bytes(b"cpu")
+        supervisor = FailFirstSupervisor()
+        runtime = LlamaCppRuntime(
+            self.executable,
+            self.generation,
+            self.embedding,
+            cpu_executable=cpu_executable,
+            supervisor=supervisor,
+        )
+        runtime.start()
+        self.assertEqual(runtime.selected_backend, "cpu")
+        self.assertEqual(supervisor.attempts, 2)
+        cpu_command = supervisor.specs[0].command
+        gpu_layer_index = cpu_command.index("--n-gpu-layers")
+        self.assertEqual(cpu_command[gpu_layer_index + 1], "0")
 
     def test_missing_runtime_artifact_fails_before_spawning(self):
         missing = self.runtime.executable.with_name("missing.exe")
