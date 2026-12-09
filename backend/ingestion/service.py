@@ -32,6 +32,29 @@ def create_library(database_path: Path, name: str) -> int:
         return int(cursor.lastrowid)
 
 
+def rename_library(database_path: Path, library_id: int, name: str) -> bool:
+    """Rename a library; return False when the ID does not exist."""
+    normalized_name = name.strip() if isinstance(name, str) else ""
+    if not normalized_name:
+        raise ValueError("Library name cannot be empty.")
+    with connect(database_path) as connection:
+        cursor = connection.execute(
+            "UPDATE libraries SET name = ? WHERE id = ?",
+            (normalized_name, library_id),
+        )
+        return cursor.rowcount > 0
+
+
+def delete_library(database_path: Path, library_id: int) -> bool:
+    """Delete a library and its indexed data, folders, and conversations."""
+    with connect(database_path) as connection:
+        cursor = connection.execute(
+            "DELETE FROM libraries WHERE id = ?",
+            (library_id,),
+        )
+        return cursor.rowcount > 0
+
+
 def _file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as source:
