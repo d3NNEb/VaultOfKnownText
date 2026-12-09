@@ -130,6 +130,32 @@ def handle(message: dict, engines: EngineManager) -> bool:
         paths = ensure_app_directories()
         deleted = delete_document(paths["database"], library_id, source_path)
         emit({"type": "document_deleted", "deleted": deleted, "path": source_path})
+    elif message_type == "library_search":
+        library_id = message.get("library_id")
+        query = message.get("query")
+        limit = message.get("limit", 8)
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("library_search requires an integer library_id.")
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("library_search requires a non-empty query string.")
+        if not isinstance(limit, int) or isinstance(limit, bool):
+            raise ValueError("library_search limit must be an integer.")
+        paths = ensure_app_directories()
+        results = hybrid_search(
+            paths["database"],
+            library_id,
+            query,
+            engines.engine,
+            limit=limit,
+        )
+        emit({
+            "type": "library_search_result",
+            "request_id": message.get("request_id"),
+            "library_id": library_id,
+            "query": query,
+            "result_count": len(results),
+            "results": [result.to_dict() for result in results],
+        })
     elif message_type == "engine_status":
         status = engines.engine.status()
         emit({
