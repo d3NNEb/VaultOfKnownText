@@ -39,6 +39,19 @@ def handle(message: dict, engines: EngineManager) -> bool:
             raise ValueError("engine_select requires a provider string and config object.")
         engines.select_provider(provider, config)
         emit({"type": "engine_selected", "provider": engines.provider_id})
+    elif message_type == "engine_start":
+        engines.start()
+        status = engines.engine.status()
+        emit({
+            "type": "engine_started",
+            "provider": status.provider_id,
+            "state": status.state,
+            "detail": status.detail,
+            "capabilities": list(status.capabilities),
+        })
+    elif message_type == "engine_stop":
+        engines.stop()
+        emit({"type": "engine_stopped", "provider": engines.provider_id})
     elif message_type == "engine_chat":
         messages = message.get("messages")
         if not isinstance(messages, list):
