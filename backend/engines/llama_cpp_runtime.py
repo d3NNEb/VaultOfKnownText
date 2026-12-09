@@ -30,6 +30,8 @@ class LlamaCppRuntime:
         self.generation_model = Path(generation_model)
         self.embedding_model = Path(embedding_model)
         self.supervisor = supervisor or ProcessSupervisor()
+        if startup_timeout_seconds <= 0 or context_size <= 0:
+            raise ValueError("Startup timeout and context size must be greater than zero.")
         self.startup_timeout_seconds = startup_timeout_seconds
         self.context_size = context_size
         self.chat_url: str | None = None
@@ -60,8 +62,11 @@ class LlamaCppRuntime:
         if generation_relative.is_absolute() or embedding_relative.is_absolute():
             raise LlamaCppRuntimeError("Model manifest artifact paths must be relative.")
         data_root = ensure_app_directories()["root"]
-        generation_model = data_root / generation_relative
-        embedding_location = data_root / embedding_relative
+        generation_model = (data_root / generation_relative).resolve()
+        embedding_location = (data_root / embedding_relative).resolve()
+        data_root_resolved = data_root.resolve()
+        if not generation_model.is_relative_to(data_root_resolved) or not embedding_location.is_relative_to(data_root_resolved):
+            raise LlamaCppRuntimeError("Model manifest artifact paths must remain inside the application data directory.")
         if embedding_location.is_dir():
             candidates = sorted(embedding_location.glob("*.gguf"))
             if len(candidates) > 1:
@@ -77,20 +82,6 @@ class LlamaCppRuntime:
             generation_model,
             embedding_model,
         )
-
-    @staticmethod
-    def _resolve_single_gguf(location: Path) -> Path:
-        if location.is_file() and location.suffix.lower() == ".gguf":
-            return location
-        if location.is_dir():
-            candidates = sorted(location.glob("*.gguf"))
-            if len(candidates) == 1:
-                return candidates[0]
-            if len(candidates) > 1:
-                raise LlamaCppRuntimeError(
-                    f"Expected one embedding GGUF in {location}, found {len(candidates)}."
-                )
-        raise LlamaCppRuntimeError(f"Embedding model GGUF is missing or ambiguous: {location}")
 
     @staticmethod
     def _free_loopback_port() -> int:
