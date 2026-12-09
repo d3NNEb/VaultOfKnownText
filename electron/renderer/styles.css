@@ -38,3 +38,14 @@
  .document-row .document-meta:nth-child(3){display:none}
  .document-row .row-actions{grid-column:1/-1;justify-content:flex-end}
 }
+
+.modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:rgba(3,8,16,.72);backdrop-filter:blur(3px)}
+.modal-backdrop[hidden]{display:none!important}
+.library-dialog{width:min(420px,100%);padding:24px;border:1px solid #354761;border-radius:14px;background:#142236;box-shadow:0 24px 80px rgba(0,0,0,.5)}
+.library-dialog h2{margin:0;font-size:18px}
+.library-dialog p{margin:9px 0 20px;color:#91a2b8;font-size:12px;line-height:1.5}
+.library-dialog label{display:block;margin-bottom:7px;color:#b8c7da;font-size:11px;font-weight:600}
+.library-dialog input{width:100%;box-sizing:border-box;border:1px solid #405674;border-radius:8px;padding:11px 12px;background:#0c1726;color:#edf3fb;font:inherit;font-size:13px;outline:none}
+.library-dialog input:focus{border-color:#5793e8;box-shadow:0 0 0 3px rgba(87,147,232,.16)}
+.dialog-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:22px}
+.dialog-actions button{margin-top:0}
