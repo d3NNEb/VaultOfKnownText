@@ -180,3 +180,6 @@
 .quick-start-actions{display:flex;flex-wrap:wrap;gap:9px}
 .quick-start-actions button{margin:0}
 @media(max-width:760px){.startup-card{padding:34px 24px}.quick-start-actions{flex-direction:column}.quick-start-actions button{width:100%}}
+
+.status-pill.failed{background:#482630;color:#ffb3bd}
+.document-row .document-meta{min-width:0}
