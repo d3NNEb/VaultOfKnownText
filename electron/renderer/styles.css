@@ -145,10 +145,15 @@
 .conversation-delete-button:focus-visible{outline:2px solid #5793e8;outline-offset:2px}
 
 
-/* Contextual follow-up actions for individual answer topics. */
-.message-followups{display:grid;gap:8px;margin-top:14px}
-.followups-label{font-size:9px;letter-spacing:.9px;font-weight:700;color:#8196b2}
-.followup-buttons{display:flex;flex-wrap:wrap;gap:7px}
-.followup-button{border:1px solid #355477;border-radius:7px;background:#142943;color:#a9ccfa;padding:8px 11px;font:inherit;font-size:calc(10px + 2pt);font-weight:600;text-align:left;cursor:pointer;transition:background .15s ease,border-color .15s ease}
-.followup-button:hover{border-color:#5793e8;background:#1b3557;color:#dceaff}
-.followup-button:focus-visible{outline:2px solid #78adf5;outline-offset:2px}
+/* Inline source and follow-up controls inside each assistant answer paragraph. */
+.assistant-content{display:grid;gap:12px}
+.answer-paragraph{white-space:pre-wrap;line-height:1.65}
+.inline-source-group{display:inline-block;vertical-align:baseline}
+.inline-source-button,.inline-explore-button{display:inline-flex;align-items:center;vertical-align:baseline;margin:0 3px;padding:3px 8px;border:1px solid #355477;border-radius:6px;background:#142943;color:#a9ccfa;font:inherit;font-size:calc(9px + 2pt);font-weight:650;cursor:pointer}
+.inline-source-button:hover,.inline-explore-button:hover{border-color:#5793e8;background:#1b3557;color:#dceaff}
+.inline-source-button:focus-visible,.inline-explore-button:focus-visible{outline:2px solid #78adf5;outline-offset:2px}
+.inline-explore-button{margin-left:8px}
+.source-inline-card{display:block;margin:9px 0 10px;padding:12px;border:1px solid #2b405a;border-radius:8px;background:#101d2d;white-space:normal}
+.source-inline-card[hidden]{display:none}
+.source-inline-card .source-excerpt{margin:8px 0 0;white-space:pre-wrap;line-height:1.55}
+.source-inline-card .source-path{overflow-wrap:anywhere}
