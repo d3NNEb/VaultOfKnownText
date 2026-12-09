@@ -8,6 +8,11 @@ import struct
 
 from backend.core.database import connect
 from backend.engines.base import InferenceEngine
+from backend.ingestion.chunking import DocumentChunk, split_chunk_by_token_limit
+
+
+DEFAULT_MAX_EMBEDDING_TOKENS = 450
+DEFAULT_TOKEN_OVERLAP_WORDS = 40
 
 
 @dataclass(frozen=True)
@@ -23,15 +28,26 @@ def embed_document(
     engine: InferenceEngine,
     *,
     batch_size: int = 32,
+    max_tokens: int = DEFAULT_MAX_EMBEDDING_TOKENS,
+    overlap_words: int = DEFAULT_TOKEN_OVERLAP_WORDS,
 ) -> EmbeddingResult:
-    """Generate vectors outside the DB transaction, then replace them atomically."""
+    """Token-bound chunks, generate vectors, then persist chunks and vectors atomically.
+
+    Providers that expose count_tokens are used to split oversized chunks with
+    their own model tokenizer. The original indexed chunks and vectors remain
+    untouched if tokenization or embedding fails.
+    """
     if batch_size < 1:
         raise ValueError("batch_size must be at least 1.")
+    if max_tokens < 1:
+        raise ValueError("max_tokens must be at least 1.")
+    if overlap_words < 0:
+        raise ValueError("overlap_words cannot be negative.")
 
     with connect(database_path) as connection:
         rows = connection.execute(
             """
-            SELECT c.id, c.text
+            SELECT c.id, c.chunk_index, c.text, c.heading, c.page_number, c.chapter
             FROM chunks c
             JOIN documents d ON d.id = c.document_id
             WHERE c.document_id = ?
@@ -43,11 +59,47 @@ def embed_document(
     if not rows:
         raise ValueError(f"Document {document_id} has no indexed chunks.")
 
-    chunk_ids = [int(row["id"]) for row in rows]
-    texts = [str(row["text"]) for row in rows]
+    original_ids = [int(row["id"]) for row in rows]
+    original_texts = [str(row["text"]) for row in rows]
+    token_counter = getattr(engine, "count_tokens", None)
+    prepared_chunks: list[DocumentChunk] = []
+
+    for row in rows:
+        chunk = DocumentChunk(
+            chunk_index=int(row["chunk_index"]),
+            text=str(row["text"]),
+            heading=row["heading"],
+            page_number=row["page_number"],
+            chapter=row["chapter"],
+        )
+        if callable(token_counter):
+            prepared_chunks.extend(split_chunk_by_token_limit(
+                chunk,
+                token_counter,
+                max_tokens=max_tokens,
+                overlap_words=overlap_words,
+            ))
+        else:
+            prepared_chunks.append(chunk)
+
+    prepared_chunks = [
+        DocumentChunk(
+            chunk_index=index,
+            text=chunk.text,
+            heading=chunk.heading,
+            page_number=chunk.page_number,
+            chapter=chunk.chapter,
+        )
+        for index, chunk in enumerate(prepared_chunks)
+    ]
+    texts = [chunk.text for chunk in prepared_chunks]
+    chunks_changed = (
+        len(prepared_chunks) != len(rows)
+        or texts != original_texts
+    )
+
     vectors: list[list[float]] = []
     dimensions: int | None = None
-
     for start in range(0, len(texts), batch_size):
         batch = texts[start:start + batch_size]
         batch_vectors = engine.embed(batch)
@@ -84,8 +136,36 @@ def embed_document(
         ).fetchall()
         current_ids = [int(row["id"]) for row in current_rows]
         current_texts = [str(row["text"]) for row in current_rows]
-        if current_ids != chunk_ids or current_texts != texts:
+        if current_ids != original_ids or current_texts != original_texts:
             raise RuntimeError("Document chunks changed during embedding; retry the operation.")
+
+        if chunks_changed:
+            connection.execute("DELETE FROM chunks WHERE document_id = ?", (document_id,))
+            connection.executemany(
+                """
+                INSERT INTO chunks(
+                    document_id, chunk_index, text, heading, page_number, chapter
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        document_id,
+                        chunk.chunk_index,
+                        chunk.text,
+                        chunk.heading,
+                        chunk.page_number,
+                        chunk.chapter,
+                    )
+                    for chunk in prepared_chunks
+                ],
+            )
+            new_rows = connection.execute(
+                "SELECT id FROM chunks WHERE document_id = ? ORDER BY chunk_index",
+                (document_id,),
+            ).fetchall()
+            chunk_ids = [int(row["id"]) for row in new_rows]
+        else:
+            chunk_ids = original_ids
 
         connection.execute(
             """
