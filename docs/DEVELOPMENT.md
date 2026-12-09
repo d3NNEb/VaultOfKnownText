@@ -18,7 +18,7 @@ On Windows, the development launcher uses `py -3.12`. Set `VOKT_PYTHON` to an ex
 
 ## Current milestone
 
-M1 established the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. M2 added the provider-neutral inference contract, llama.cpp adapter, supervised CUDA/CPU servers, and pinned model acquisition; local chat and embedding inference have now been validated. M3 implements read-only extraction for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. M4 adds metadata-aware paragraph chunking, SHA-256 change detection, transactional chunk persistence, FTS5 trigger indexing, and JSONL commands for library/document management. M5 adds batched embedding generation through the selected inference provider, float32 vector persistence in SQLite, coverage reporting, and JSONL embedding commands. Semantic retrieval, folder monitoring, and UI integration remain future work.
+M1 established the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. M2 added the provider-neutral inference contract, llama.cpp adapter, supervised CUDA/CPU servers, and pinned model acquisition; local chat and embedding inference have now been validated. M3 implements read-only extraction for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. M4 adds metadata-aware paragraph chunking, SHA-256 change detection, transactional chunk persistence, FTS5 trigger indexing, and JSONL commands for library/document management. M5 adds batched embedding generation through the selected inference provider, float32 vector persistence in SQLite, coverage reporting, and JSONL embedding commands. M6 adds hybrid retrieval: SQLite FTS5 keyword search and cosine-similarity vector search are fused with reciprocal-rank fusion, returning source paths, document names, chunk text, and page/chapter metadata through the `library_search` JSONL command. Folder monitoring, grounded answer generation, and UI integration remain future work.
 
 ## Tests
 
@@ -39,3 +39,14 @@ The GitHub Actions workflow runs the backend tests and JavaScript syntax checks 
 ## Packaging status
 
 The electron-builder configuration is a starting point. A self-contained Windows release still needs a pinned private Python runtime, llama.cpp binaries, OCR assets, and verified model artifacts. Do not describe the installer as self-contained until those assets are included and an offline clean-machine test passes.
+
+## Hybrid retrieval smoke test
+
+Start the backend and inference runtime, then send a library search request:
+
+```json
+{"type":"engine_start"}
+{"type":"library_search","request_id":"search-1","library_id":1,"query":"your question about the documents","limit":8}
+```
+
+The response contains ranked chunks with their document path, filename, chunk index, heading, page/chapter location, FTS5 rank, semantic rank, and fused relevance score. Semantic ranking requires that the library's chunks have embeddings generated with the currently selected embedding model. If stored vector dimensions do not match the active model, re-embed the library.
