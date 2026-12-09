@@ -46,5 +46,9 @@ class InferenceEngine(ABC):
     def embed(self, texts: list[str]) -> list[list[float]]:
         """Return one embedding vector per input text, in input order."""
 
+    def count_tokens(self, text: str) -> int | None:
+        """Return the provider model token count when supported, otherwise None."""
+        return None
+
     def close(self) -> None:
         """Release provider resources. Providers without resources may do nothing."""
