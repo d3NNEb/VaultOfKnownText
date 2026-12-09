@@ -114,3 +114,28 @@ Python 3.14.11 is used for the packaged interpreter; the existing developer
 workflow and backend unit tests may continue to use Python 3.12. Do not treat
 the packaged runtime as validated until the Windows CI staging job and a
 packaged-app smoke test both pass.
+
+## Stage model files into the offline installer
+
+The installer can include the exact pinned GGUF model files. First acquire them
+through the existing verified setup command:
+
+```powershell
+npm run models:install
+```
+
+Then stage verified copies from
+`%LOCALAPPDATA%\\VaultOfKnownText\\models`:
+
+```powershell
+npm run models:stage
+```
+
+The staging script checks each model against the SHA-256 in
+`runtime/lock.json`, copies it under the git-ignored `resources/models`
+directory, verifies the copy, and includes the model manifest. It does not move,
+delete, or modify the original installed model files.
+
+The packaged backend prefers model files under its read-only installation
+resources. Development runs continue to use the per-user model directory when
+no bundled model is present.
