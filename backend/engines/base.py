@@ -22,6 +22,12 @@ class InferenceEngine(ABC):
 
     provider_id: str
 
+    def start(self) -> None:
+        """Start provider-owned local services when the provider needs them."""
+
+    def stop(self) -> None:
+        """Stop provider-owned local services without discarding configuration."""
+
     @abstractmethod
     def status(self) -> EngineStatus:
         """Return current provider readiness without starting a model."""
