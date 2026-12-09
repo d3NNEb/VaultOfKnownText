@@ -2,7 +2,7 @@
   "name": "vaultofknowntext",
   "version": "0.1.0",
   "private": true,
-  "description": "Offline-first Windows document knowledge assistant",
+  "description": "Local document knowledge assistant for Windows",
   "main": "electron/main/main.js",
   "scripts": {
     "dev": "electron .",
