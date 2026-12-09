@@ -24,7 +24,8 @@ Add local text generation and semantic embeddings without introducing a cloud de
 - [x] Unit tests for supervisor startup, readiness timeout, early exit, loopback restriction, and duplicate names.
 - [x] Connect the supervisor to a llama.cpp runtime with generation/embedding processes and backend start/stop commands.
 - [x] Pin candidate Windows x64 CUDA/CPU runtime archives and model artifacts with SHA-256 hashes in `runtime/lock.json`.
-- [ ] Validate the pinned prerelease binaries on Windows, then automate verified extraction and packaging.
+- [x] Add a build-time acquisition script that verifies SHA-256 before safe extraction and stages CUDA and CPU runtime folders.
+- [ ] Validate the pinned prerelease binaries on Windows and complete packaging validation.
 - [ ] Pin the exact Windows runtime build and model artifacts.
 - [ ] Verify real local generation and embedding round trips.
 
@@ -84,8 +85,8 @@ Sources:
 1. Add a runtime manifest with exact runtime version, platform, architecture, artifact URL, checksum, and license notice.
 2. Add a backend process supervisor and health/readiness protocol, initially tested with a stub executable. **Implemented.**
 3. Integrate the chat and embedding model processes and backend lifecycle commands. **Implemented; actual binaries and models are still required for runtime validation.**
-4. Validate the pinned Windows CUDA build and CPU fallback, automate verified extraction/packaging, then verify real local prompt/response and embedding round trips.
-5. Add CUDA detection and CPU fallback; verify actual backend selection on both paths.
+4. Download and verify pinned Windows CUDA/CPU archives, safely extract them, and stage both runtime folders. **Implemented as a build-time script; Windows execution remains to be validated.**
+5. Validate the CUDA build and CPU fallback on Windows, then verify real local prompt/response and embedding round trips.
 6. Add a small regression corpus for grounded answer behavior before connecting generation to document retrieval.
 7. Package runtime binaries and model artifacts only after checksums, licensing, clean-machine installation, and offline operation are verified.
 
