@@ -118,14 +118,24 @@ class LlamaCppEngine(InferenceEngine):
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
+            "reasoning_effort": "none",
             "stream": False,
         })
         try:
-            content = result["choices"][0]["message"]["content"]
+            choice = result["choices"][0]
+            message = choice["message"]
+            content = message["content"]
         except (KeyError, IndexError, TypeError) as exc:
             raise EngineError("llama.cpp chat response did not contain a message.") from exc
         if not isinstance(content, str):
             raise EngineError("llama.cpp chat response content was not text.")
+        if not content.strip():
+            finish_reason = choice.get("finish_reason")
+            reasoning_present = bool(message.get("reasoning_content"))
+            detail = f"finish_reason={finish_reason!r}"
+            if reasoning_present:
+                detail += "; reasoning content was present but no assistant answer was returned"
+            raise EngineError(f"llama.cpp returned empty assistant content ({detail}).")
         return content
 
     def embed(self, texts: list[str]) -> list[list[float]]:
