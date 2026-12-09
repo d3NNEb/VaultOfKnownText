@@ -1,15 +1,45 @@
 # Local inference runtime
 
-This directory is the packaged location for the verified Windows llama.cpp
-runtime. The application expects `llama-server.exe` here, alongside every
-runtime DLL required by the selected build.
+This directory contains build-time staged llama.cpp binaries. The acquisition
+script is not part of normal application startup and the application never
+downloads runtime binaries while running.
 
-The runtime is intentionally not committed as an unverified binary archive.
-Before a release is produced, the build-time acquisition step must download a
-pinned upstream release, verify its SHA-256, extract the Windows x64 CUDA
-server files and matching CUDA runtime DLL package into this directory, and
-record the upstream tag, asset URLs, sizes, and hashes in the runtime lock
-manifest.
+## Acquire the pinned Windows x64 runtime
+
+From the repository root, run:
+
+```powershell
+py -3.12 scripts/install_llama_runtime.py
+```
+
+The script reads `runtime/lock.json`, downloads the pinned CUDA 12.4,
+matching CUDA runtime DLL, and CPU fallback archives, verifies each archive's
+SHA-256 before extraction, rejects unsafe ZIP paths/symlinks, and stages:
+
+- `runtime/cuda/llama-server.exe` plus its adjacent runtime files and CUDA DLLs
+- `runtime/cpu/llama-server.exe` plus its adjacent runtime files
+
+Verified archives are cached under `.cache/llama-runtime`. The cache is
+re-hashed before reuse. Runtime binaries and downloaded archives are not
+committed to Git.
+
+After acquisition, inspect both builds:
+
+```powershell
+Push-Location runtime/cuda
+.\llama-server.exe --version
+.\llama-server.exe --list-devices
+Pop-Location
+
+Push-Location runtime/cpu
+.\llama-server.exe --version
+Pop-Location
+```
+
+The backend prefers CUDA. If CUDA server startup fails, it stops the partial
+startup and retries using the CPU build with GPU offload set to zero. Actual
+GPU use and real model inference still require validation on the target
+Windows machine.
 
 Do not place user models here. Model artifacts are installed under the
 per-user application data directory and are validated separately.
