@@ -276,7 +276,8 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         emit({"type": "engine_selected", "provider": engines.provider_id})
     elif message_type == "engine_start":
         engines.start()
-        status = engines.engine.status()
+        with engines.operation_lock:
+            status = engines.engine.status()
         emit({
             "type": "engine_started",
             "provider": status.provider_id,
@@ -306,6 +307,7 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
             vectors = engines.engine.embed(texts)
         emit({"type": "engine_embed_result", "request_id": message.get("request_id"), "vectors": vectors})
     elif message_type == "shutdown":
+        watcher.stop()
         engines.close()
         return False
     else:
