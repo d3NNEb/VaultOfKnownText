@@ -19,6 +19,16 @@ const elements = {
   newLibrary: document.getElementById('new-library-button'),
   navOverview: document.getElementById('nav-overview'),
   navDocuments: document.getElementById('nav-documents'),
+  navChat: document.getElementById('nav-chat'),
+  chatPage: document.getElementById('chat-page'),
+  conversationList: document.getElementById('conversation-list'),
+  newChat: document.getElementById('new-chat-button'),
+  chatEmpty: document.getElementById('chat-empty'),
+  chatMessages: document.getElementById('chat-messages'),
+  chatForm: document.getElementById('chat-form'),
+  chatInput: document.getElementById('chat-input'),
+  chatSend: document.getElementById('chat-send'),
+  chatHint: document.getElementById('chat-hint'),
   overviewPage: document.getElementById('overview-page'),
   documentsPage: document.getElementById('documents-page'),
   documentsTitle: document.getElementById('documents-library-title'),
@@ -55,6 +65,9 @@ let toastTimer;
 let libraryDialogMode = null;
 let libraryDialogLibraryId = null;
 let confirmDialogResolver = null;
+let activeConversationId = null;
+let activeChatMessages = [];
+let chatBusy = false;
 
 function showToast(message, isError = false) {
   elements.toast.textContent = message;
@@ -115,7 +128,10 @@ function handleBackendEvent(event) {
   }
 
   for (const [requestId, pending] of pendingRequests) {
-    if (event.type === pending.expectedType) {
+    const matchesRequest = event.request_id
+      ? event.request_id === requestId
+      : event.type === pending.expectedType;
+    if (matchesRequest && event.type === pending.expectedType) {
       pendingRequests.delete(requestId);
       clearTimeout(pending.timer);
       pending.resolve(event);
@@ -139,6 +155,10 @@ function updateEngine(event) {
     : 'Start the engine when you are ready to ask questions.');
   elements.engineStart.textContent = engineReady ? 'Engine is running' : 'Start local engine';
   elements.engineStart.disabled = engineReady || !backendReady;
+  elements.chatSend.disabled = !selectedLibraryId || !engineReady || chatBusy;
+  elements.chatHint.textContent = !selectedLibraryId
+    ? 'Create or select a library to begin.'
+    : (!engineReady ? 'Start the local engine before asking a question.' : 'Answers use only evidence found in this library.');
   if (engineReady) {
     elements.status.textContent = 'LOCAL ENGINE READY';
     elements.statusDot.classList.add('online');
@@ -154,18 +174,21 @@ function updateEngine(event) {
 
 function showPage(page) {
   const documents = page === 'documents';
-  elements.overviewPage.hidden = documents;
+  const chat = page === 'chat';
+  elements.overviewPage.hidden = documents || chat;
   elements.documentsPage.hidden = !documents;
-  elements.navOverview.classList.toggle('active', !documents);
-  elements.navDocuments.classList.toggle('active', documents);
-  if (documents) {
-    elements.navDocuments.setAttribute('aria-current', 'page');
-    elements.navOverview.removeAttribute('aria-current');
-    loadDocumentsWorkspace();
-  } else {
-    elements.navOverview.setAttribute('aria-current', 'page');
-    elements.navDocuments.removeAttribute('aria-current');
+  elements.chatPage.hidden = !chat;
+  for (const [button, active] of [
+    [elements.navOverview, !documents && !chat],
+    [elements.navDocuments, documents],
+    [elements.navChat, chat]
+  ]) {
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
   }
+  if (documents) loadDocumentsWorkspace();
+  if (chat) loadChatWorkspace();
 }
 
 function renderLibraries() {
@@ -198,6 +221,10 @@ function renderLibraries() {
   elements.documentsNote.textContent = selected
     ? 'Files and watched folders below belong to this library.'
     : 'Create a library before adding documents.';
+  elements.chatSend.disabled = !selected || !engineReady || chatBusy;
+  elements.chatHint.textContent = !selected
+    ? 'Create or select a library to begin.'
+    : (!engineReady ? 'Start the local engine before asking a question.' : 'Answers use only evidence found in this library.');
   const hasLibrary = Boolean(selected);
   for (const control of [elements.addDocuments, elements.addFolder, elements.renameLibrary, elements.deleteLibrary]) {
     control.disabled = !hasLibrary;
@@ -211,6 +238,12 @@ async function loadLibraries() {
     libraries = Array.isArray(response.libraries) ? response.libraries : [];
     const changed = renderLibraries();
     if (changed && !elements.documentsPage.hidden) await loadDocumentsWorkspace();
+    if (changed && !elements.chatPage.hidden) {
+      activeConversationId = null;
+      activeChatMessages = [];
+      renderChatMessages();
+      await loadChatWorkspace();
+    }
   } catch (error) {
     showToast(error.message, true);
   }
@@ -349,6 +382,168 @@ async function deleteCurrentLibrary() {
     }
   } catch (error) {
     showToast(error.message, true);
+  }
+}
+
+function renderConversationList(conversations) {
+  elements.conversationList.replaceChildren();
+  if (!conversations.length) {
+    elements.conversationList.append(createElement('p', 'empty-state', 'No conversations yet. Ask your first question to start one.'));
+    return;
+  }
+  for (const conversation of conversations) {
+    const button = createElement('button', 'conversation-item' +
+      (conversation.id === activeConversationId ? ' active' : ''));
+    button.type = 'button';
+    button.append(createElement('span', 'conversation-title', conversation.title || 'New conversation'));
+    button.append(createElement('span', 'conversation-meta',
+      (Number(conversation.message_count) || 0) + ' messages'));
+    button.addEventListener('click', () => openConversation(conversation.id));
+    elements.conversationList.append(button);
+  }
+}
+
+function renderChatSources(sources) {
+  if (!Array.isArray(sources) || !sources.length) return null;
+  const details = createElement('details', 'source-details');
+  details.append(createElement('summary', '', 'Sources (' + sources.length + ')'));
+  const list = createElement('div', 'source-list');
+  for (const source of sources) {
+    const card = createElement('article', 'source-card');
+    card.append(createElement('strong', 'source-title', source.filename || 'Source document'));
+    const location = [
+      source.heading,
+      source.page_number != null ? 'Page ' + source.page_number : null,
+      source.chapter
+    ].filter(Boolean).join(' · ');
+    if (location) card.append(createElement('span', 'source-location', location));
+    if (source.path) card.append(createElement('span', 'source-path', source.path));
+    if (source.excerpt) card.append(createElement('p', 'source-excerpt', source.excerpt));
+    list.append(card);
+  }
+  details.append(list);
+  return details;
+}
+
+function renderChatMessages() {
+  elements.chatMessages.replaceChildren();
+  const hasMessages = activeChatMessages.length > 0;
+  elements.chatEmpty.hidden = hasMessages;
+  elements.chatMessages.hidden = !hasMessages;
+  for (const message of activeChatMessages) {
+    const row = createElement('article', 'chat-message ' + message.role);
+    row.append(createElement('div', 'message-role', message.role === 'user' ? 'YOU' : 'VAULTOFKNOWNTEXT'));
+    row.append(createElement('div', 'message-content', message.content || ''));
+    const sources = renderChatSources(message.sources);
+    if (sources) row.append(sources);
+    elements.chatMessages.append(row);
+  }
+  elements.chatMessages.scrollTop = elements.chatMessages.scrollHeight;
+}
+
+async function loadChatWorkspace() {
+  if (!backendReady || !selectedLibraryId) {
+    renderConversationList([]);
+    activeConversationId = null;
+    activeChatMessages = [];
+    renderChatMessages();
+    return;
+  }
+  elements.conversationList.replaceChildren(createElement('p', 'empty-state', 'Loading conversations…'));
+  try {
+    const response = await sendRequest('conversation_list', {
+      library_id: selectedLibraryId
+    }, 'conversation_list');
+    if (response.library_id !== selectedLibraryId) return;
+    renderConversationList(Array.isArray(response.conversations) ? response.conversations : []);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function openConversation(conversationId) {
+  if (!selectedLibraryId || !conversationId) return;
+  try {
+    const response = await sendRequest('conversation_get', {
+      library_id: selectedLibraryId,
+      conversation_id: conversationId
+    }, 'conversation');
+    if (response.library_id !== selectedLibraryId || !response.conversation) return;
+    activeConversationId = response.conversation.id;
+    activeChatMessages = Array.isArray(response.conversation.messages)
+      ? response.conversation.messages
+      : [];
+    renderConversationListFromCurrent();
+    renderChatMessages();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function renderConversationListFromCurrent() {
+  loadChatWorkspace();
+}
+
+function startNewChat() {
+  activeConversationId = null;
+  activeChatMessages = [];
+  renderChatMessages();
+  renderConversationListFromCurrent();
+  elements.chatInput.focus();
+}
+
+async function submitChatQuestion(event) {
+  event.preventDefault();
+  const question = elements.chatInput.value.trim();
+  if (!question || chatBusy) return;
+  if (!selectedLibraryId) {
+    showToast('Create or select a library first.', true);
+    return;
+  }
+  if (!engineReady) {
+    showToast('Start the local inference engine before asking questions.', true);
+    return;
+  }
+  chatBusy = true;
+  elements.chatInput.disabled = true;
+  elements.chatSend.disabled = true;
+  elements.chatSend.textContent = 'Thinking…';
+  elements.chatHint.textContent = 'Searching your library and preparing a grounded answer…';
+  activeChatMessages.push({ role: 'user', content: question, sources: [] });
+  renderChatMessages();
+  elements.chatInput.value = '';
+  try {
+    const response = await sendRequest('library_ask', {
+      library_id: selectedLibraryId,
+      question,
+      ...(activeConversationId ? { conversation_id: activeConversationId } : {})
+    }, 'library_answer', 300000);
+    activeConversationId = response.conversation_id;
+    activeChatMessages.push({
+      role: 'assistant',
+      content: response.answer || '',
+      sources: Array.isArray(response.sources) ? response.sources : []
+    });
+    renderChatMessages();
+    await loadChatWorkspace();
+  } catch (error) {
+    activeChatMessages.push({
+      role: 'assistant',
+      content: 'I couldn’t complete that request. ' + error.message,
+      sources: [],
+      error: true
+    });
+    renderChatMessages();
+    showToast(error.message, true);
+  } finally {
+    chatBusy = false;
+    elements.chatInput.disabled = false;
+    elements.chatSend.disabled = !selectedLibraryId || !engineReady;
+    elements.chatSend.textContent = 'Send question';
+    elements.chatHint.textContent = engineReady
+      ? 'Answers use only evidence found in this library.'
+      : 'Start the local engine before asking a question.';
+    elements.chatInput.focus();
   }
 }
 
@@ -614,6 +809,15 @@ elements.refresh.addEventListener('click', refreshWorkspace);
 elements.engineStart.addEventListener('click', startEngine);
 elements.navOverview.addEventListener('click', () => showPage('overview'));
 elements.navDocuments.addEventListener('click', () => showPage('documents'));
+elements.navChat.addEventListener('click', () => showPage('chat'));
+elements.newChat.addEventListener('click', startNewChat);
+elements.chatForm.addEventListener('submit', submitChatQuestion);
+elements.chatInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    elements.chatForm.requestSubmit();
+  }
+});
 elements.refreshDocuments.addEventListener('click', loadDocumentsWorkspace);
 elements.addDocuments.addEventListener('click', addDocuments);
 elements.addFolder.addEventListener('click', addFolder);

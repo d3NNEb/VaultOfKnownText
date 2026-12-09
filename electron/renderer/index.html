@@ -31,7 +31,9 @@
         <button id="nav-documents" class="nav-item" type="button">
           <span aria-hidden="true">▤</span> Documents
         </button>
-        <div class="nav-item nav-item-muted"><span aria-hidden="true">⌕</span> Conversations <small>M10.3</small></div>
+        <button id="nav-chat" class="nav-item" type="button">
+          <span aria-hidden="true">⌕</span> Ask your vault
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -172,6 +174,48 @@
             <p class="empty-state">Loading watched folders…</p>
           </div>
         </section>
+      </section>
+
+      <section class="page-content chat-page" id="chat-page" hidden>
+        <div class="page-heading chat-heading">
+          <div>
+            <div class="eyebrow">GROUNDED ANSWERS</div>
+            <h1>Ask your vault</h1>
+            <p class="page-description">Ask questions across your indexed documents. Answers are grounded in retrieved passages and include source references.</p>
+          </div>
+          <button id="new-chat-button" class="secondary-button" type="button">＋ New chat</button>
+        </div>
+
+        <div class="chat-workspace">
+          <aside class="panel conversation-panel">
+            <div class="conversation-heading">
+              <div>
+                <span class="panel-eyebrow">YOUR HISTORY</span>
+                <h2>Conversations</h2>
+              </div>
+            </div>
+            <div id="conversation-list" class="conversation-list">
+              <p class="empty-state">Loading conversations…</p>
+            </div>
+          </aside>
+
+          <section class="panel chat-panel" aria-label="Chat">
+            <div id="chat-empty" class="chat-empty">
+              <div class="chat-empty-mark">⌕</div>
+              <h2>What would you like to know?</h2>
+              <p>Ask a question about the documents in your selected library. The local engine must be running.</p>
+            </div>
+            <div id="chat-messages" class="chat-messages" aria-live="polite" hidden></div>
+            <form id="chat-form" class="chat-composer">
+              <label class="visually-hidden" for="chat-input">Your question</label>
+              <textarea id="chat-input" rows="3" maxlength="6000" placeholder="Ask a question about your documents…" required></textarea>
+              <div class="composer-footer">
+                <span id="chat-hint">Answers use only evidence found in this library.</span>
+                <button id="chat-send" class="primary-button" type="submit" disabled>Send question</button>
+              </div>
+            </form>
+          </section>
+        </div>
       </section>
 
       <div id="library-dialog" class="modal-backdrop" hidden>
