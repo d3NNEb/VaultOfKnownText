@@ -1,0 +1,39 @@
+# Node / Electron
+node_modules/
+dist/
+release/
+out/
+*.log
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+build/
+*.egg-info/
+
+# Local application data
+data/
+*.db
+*.db-shm
+*.db-wal/
+
+# Model binaries and private runtimes
+models/**/*.gguf
+models/**/*.onnx
+models/**/*.safetensors
+resources/runtime/
+resources/bin/
+resources/tesseract/
+
+# IDE / OS / secrets
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
