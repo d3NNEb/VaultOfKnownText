@@ -41,7 +41,9 @@ function setBackendState(state, detail) {
   elements.statusDot.classList.toggle('offline', state === 'error');
   elements.connection.textContent = ready ? 'CONNECTED TO LOCAL BACKEND' : 'LOCAL BACKEND ' + state.toUpperCase();
   elements.backendHeading.textContent = ready ? 'Your local workspace is ready' : 'Connecting to your local workspace';
-  elements.backendMessage.textContent = detail || (ready ? 'The private backend is running on this PC.' : 'Waiting for the local backend…');
+  elements.backendMessage.textContent = ready
+    ? 'Private local backend connected. Inference engine status is shown below.'
+    : (detail || 'Waiting for the local backend…');
 }
 
 function handleBackendEvent(event) {
@@ -121,6 +123,11 @@ function updateEngine(event) {
   if (ready) {
     elements.status.textContent = 'LOCAL ENGINE READY';
     elements.statusDot.classList.add('online');
+    elements.backendMessage.textContent = 'Private local backend connected. Generation and embedding endpoints are responding.';
+  } else if (backendReady) {
+    elements.backendMessage.textContent = state === 'starting'
+      ? 'Private local backend connected. The inference engine is starting.'
+      : 'Private local backend connected. The inference engine is stopped; start it when you are ready to ask questions.';
   }
 }
 
