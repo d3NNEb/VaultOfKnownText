@@ -58,8 +58,12 @@ class LlamaCppRuntimeTests(unittest.TestCase):
         embedding_args = self.supervisor.specs[1].command
         self.assertIn("--model", chat_args)
         self.assertIn("--ctx-size", chat_args)
+        self.assertIn("--n-gpu-layers", chat_args)
+        self.assertIn("all", chat_args)
         self.assertNotIn("--embedding", chat_args)
         self.assertIn("--embedding", embedding_args)
+        self.assertIn("--n-gpu-layers", embedding_args)
+        self.assertIn("all", embedding_args)
         for spec in self.supervisor.specs:
             self.assertIn("--host", spec.command)
             self.assertIn("127.0.0.1", spec.command)
