@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 
@@ -95,6 +95,21 @@ app.whenReady().then(() => {
   ipcMain.handle('backend:status', () => ({
     running: Boolean(backend && !backend.killed)
   }));
+  ipcMain.handle('dialog:pick-folder', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose a folder to watch',
+      properties: ['openDirectory', 'createDirectory']
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
+  ipcMain.handle('dialog:pick-documents', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Add documents to your library',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Supported documents', extensions: ['txt', 'md', 'html', 'htm', 'epub', 'pdf', 'docx', 'rtf'] }]
+    });
+    return result.canceled ? [] : result.filePaths;
+  });
   ipcMain.handle('backend:send', (_event, message) => {
     if (!message || typeof message !== 'object' || typeof message.type !== 'string') {
       throw new TypeError('Invalid backend message.');
