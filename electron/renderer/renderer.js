@@ -707,6 +707,13 @@ function renderDocuments(documents) {
     if (documentInfo.error_message) pill.title = documentInfo.error_message;
     embedding.append(pill);
     const actions = createElement('div', 'row-actions');
+    if (documentInfo.status === 'error' && Number.isInteger(documentInfo.folder_id)) {
+      const retry = createElement('button', 'small-button', 'Try again');
+      retry.type = 'button';
+      retry.title = 'Retry indexing this folder. Already indexed, unchanged documents will be skipped.';
+      retry.addEventListener('click', () => syncFolder(documentInfo.folder_id, retry));
+      actions.append(retry);
+    }
     if (chunks > 0 && embedded !== chunks && engineReady && documentInfo.status === 'indexed') {
       const embed = createElement('button', 'small-button', 'Generate embeddings');
       embed.type = 'button';
