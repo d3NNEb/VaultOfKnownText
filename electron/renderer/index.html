@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>VaultOfKnownText</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">V</span><span>VaultOfKnownText</span></div>
+      <div class="sidebar-section">
+        <div class="section-heading">WORKSPACE</div>
+        <button class="nav-item active" type="button"><span>◈</span> Ask your vault</button>
+        <button class="nav-item" type="button" disabled><span>▤</span> Document library <small>Coming soon</small></button>
+        <button class="nav-item" type="button" disabled><span>⌕</span> Sources <small>Coming soon</small></button>
+      </div>
+      <div class="sidebar-footer">
+        <div class="status-dot"></div>
+        <div><strong id="engine-status">Starting local backend…</strong><small id="app-version">Version</small></div>
+      </div>
+    </aside>
+    <main class="main-content">
+      <header class="topbar"><span>PRIVATE KNOWLEDGE WORKSPACE</span><span class="offline-label">● OFFLINE-FIRST</span></header>
+      <section class="welcome">
+        <div class="eyebrow">YOUR DOCUMENTS. YOUR ANSWERS.</div>
+        <h1>Your knowledge,<br><span>within reach.</span></h1>
+        <p>Ask questions across your own documents and get answers grounded in cited source passages.</p>
+        <div class="setup-card">
+          <div class="setup-icon">✦</div>
+          <div><strong>Application foundation initialized</strong><p id="backend-message">Connecting to the private local backend…</p></div>
+        </div>
+        <div class="feature-row">
+          <div><b>01</b><strong>Local by design</strong><span>Your files stay on this PC.</span></div>
+          <div><b>02</b><strong>Evidence first</strong><span>Answers cite their sources.</span></div>
+          <div><b>03</b><strong>Always yours</strong><span>No cloud account or API key.</span></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="./renderer.js"></script>
+</body>
+</html>
