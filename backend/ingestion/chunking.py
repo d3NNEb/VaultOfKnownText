@@ -1,6 +1,7 @@
-"""Deterministic paragraph-aware chunking for extracted documents."""
+"""Deterministic paragraph-aware and tokenizer-bounded document chunking."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from backend.ingestion.extractors import ExtractedBlock
@@ -18,13 +19,14 @@ class DocumentChunk:
 def chunk_blocks(
     blocks: tuple[ExtractedBlock, ...] | list[ExtractedBlock],
     *,
-    max_words: int = 450,
-    overlap_words: int = 60,
+    max_words: int = 300,
+    overlap_words: int = 40,
 ) -> tuple[DocumentChunk, ...]:
     """Pack nearby paragraphs into bounded chunks without mixing source locations.
 
-    Word counts are a deterministic size heuristic, not model-token counts.
-    Adjacent blocks are combined only when their source metadata is identical.
+    Word limits provide a conservative pre-embedding bound. When the selected
+    inference engine exposes its tokenizer, embedding preparation applies an
+    exact model-token limit before vectors are generated.
     """
     if max_words < 1:
         raise ValueError("max_words must be at least 1.")
@@ -59,3 +61,64 @@ def chunk_blocks(
                 break
 
     return tuple(result)
+
+
+def split_chunk_by_token_limit(
+    chunk: DocumentChunk,
+    token_count: Callable[[str], int],
+    *,
+    max_tokens: int = 450,
+    overlap_words: int = 40,
+) -> tuple[DocumentChunk, ...]:
+    """Split one chunk at word boundaries using the model's actual tokenizer."""
+    if max_tokens < 1:
+        raise ValueError("max_tokens must be at least 1.")
+    if overlap_words < 0:
+        raise ValueError("overlap_words cannot be negative.")
+
+    words = chunk.text.split()
+    if not words:
+        return ()
+    original_count = token_count(chunk.text)
+    if not isinstance(original_count, int) or isinstance(original_count, bool) or original_count < 0:
+        raise ValueError("Tokenizer returned an invalid token count.")
+    if original_count <= max_tokens:
+        return (chunk,)
+
+    pieces: list[DocumentChunk] = []
+    start = 0
+    while start < len(words):
+        low = start + 1
+        high = len(words)
+        best_end: int | None = None
+
+        # Find the longest word-boundary segment that fits the exact token cap.
+        while low <= high:
+            middle = (low + high) // 2
+            candidate = " ".join(words[start:middle])
+            count = token_count(candidate)
+            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+                raise ValueError("Tokenizer returned an invalid token count.")
+            if count <= max_tokens:
+                best_end = middle
+                low = middle + 1
+            else:
+                high = middle - 1
+
+        if best_end is None:
+            raise ValueError(
+                "A single whitespace-delimited word exceeds the embedding token limit."
+            )
+
+        pieces.append(DocumentChunk(
+            chunk_index=chunk.chunk_index + len(pieces),
+            text=" ".join(words[start:best_end]),
+            heading=chunk.heading,
+            page_number=chunk.page_number,
+            chapter=chunk.chapter,
+        ))
+        if best_end >= len(words):
+            break
+        start = max(start + 1, best_end - overlap_words)
+
+    return tuple(pieces)
