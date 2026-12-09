@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop knowledge assistant. Index local documents, ask questions across the collection, and receive answers grounded in cited source passages.
 
-**Status:** Early development. The desktop/backend foundation, SQLite database, provider abstraction, supervised llama.cpp CUDA/CPU runtime, pinned runtime acquisition, and resumable SHA-256-verified model downloader are in place. Local model chat and embedding inference have been validated on the development machine. Read-only text extractors, metadata-aware chunking, SHA-256 change detection, transactional SQLite ingestion, FTS5 indexing, batched local embedding persistence, and hybrid keyword/semantic retrieval with source-location results are implemented for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. Embeddings are stored as little-endian float32 vectors with dimension metadata. Grounded local answer generation with citation validation and persisted conversation/source records is implemented through the backend JSONL API. Registered folders can now be scanned recursively, incrementally synchronized, re-indexed when files change, cleaned up when files are deleted, and monitored by a local polling worker; newly indexed documents are embedded automatically whenever the local inference engine is ready. Desktop UI integration is still in progress.
+**Status:** Early development. The desktop/backend foundation, SQLite database, provider abstraction, supervised llama.cpp CUDA/CPU runtime, pinned runtime acquisition, and resumable SHA-256-verified model downloader are in place. Local model chat and embedding inference have been validated on the development machine. Read-only text extractors, metadata-aware chunking, SHA-256 change detection, transactional SQLite ingestion, FTS5 indexing, batched local embedding persistence, and hybrid keyword/semantic retrieval with source-location results are implemented for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. Embeddings are stored as little-endian float32 vectors with dimension metadata. Grounded local answer generation with citation validation, same-library follow-up context, persisted conversation/source records, conversation history retrieval, and library lifecycle management is implemented through the backend JSONL API. Registered folders can now be scanned recursively, incrementally synchronized, re-indexed when files change, cleaned up when files are deleted, and monitored by a local polling worker; newly indexed documents are embedded automatically whenever the local inference engine is ready. Desktop UI integration is still in progress.
 
 ## Product goals
 
@@ -100,3 +100,30 @@ Monitoring starts automatically after folder registration and when the backend s
 ```
 
 Other folder commands are `folder_list`, `folder_sync`, and `folder_remove`. Removing a watch retains the documents already indexed from that folder. A complete scan removes index entries for files that have been deleted from disk. If the watched root is unavailable or directory traversal reports errors, the sync preserves existing index entries rather than treating inaccessible files as deleted.
+
+
+## Conversations and library management (backend API)
+
+Follow-up questions use up to the 12 most recent user/assistant messages from the same conversation as context. The current turn must still cite only its own newly retrieved source passages; prior messages are context, not evidence. Conversations are scoped to a library and cannot be continued from another library.
+
+List and load conversation history, including the source excerpts and document locations cited by each assistant message:
+
+```json
+{"type":"conversation_list","library_id":1}
+{"type":"conversation_get","library_id":1,"conversation_id":"CONVERSATION_ID"}
+```
+
+Continue a conversation by passing its returned ID to `library_ask`:
+
+```json
+{"type":"library_ask","library_id":1,"conversation_id":"CONVERSATION_ID","question":"What did you mean by that?","limit":6}
+```
+
+Rename or delete a library:
+
+```json
+{"type":"library_rename","library_id":1,"name":"Survival Research"}
+{"type":"library_delete","library_id":1}
+```
+
+Deleting a library permanently removes its indexed documents, chunks, embeddings, watched-folder registrations, conversations, messages, and citation records from the local database. It never deletes or modifies the original source files on disk. This operation is irreversible; confirm the library ID before sending the delete command.
