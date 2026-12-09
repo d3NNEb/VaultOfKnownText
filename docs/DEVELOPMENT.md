@@ -71,18 +71,18 @@ GitHub Actions runs backend tests and JavaScript syntax checks on Windows.
 
 ## Packaging and release readiness
 
-The current electron-builder configuration is not yet a distributable self-contained offline installer.
+The packaging pipeline now has explicit staging steps for the private Python runtime, llama.cpp runtime, and verified local model files. The complete installer is still not release-ready until those staging steps, packaged launch, CPU/CUDA inference, and a clean-machine offline installation are validated.
 
-The packaged Electron main process expects `runtime\\python.exe` and launches the Python backend from the packaged resources directory. The current runtime acquisition script stages llama.cpp CPU/CUDA binaries; it does not create or stage that private Python runtime or install the pinned Python dependencies into it.
+The packaged Electron main process expects `runtime\\python.exe` and launches the Python backend from the packaged resources directory. The runtime acquisition script stages llama.cpp CPU/CUDA binaries. The new Python staging script creates the private Python runtime under `runtime/python` and installs backend requirements into it. The model staging script copies verified local model files into `resources/models` for inclusion in the installer.
 
-The build configuration also does not bundle the model weights. They are downloaded separately into the per-user application data directory. Therefore:
+The build configuration includes `resources/models` when the model staging step has populated it. The packaged backend prefers those read-only bundled model files; development runs continue to use the per-user model directory. Therefore:
 
 - A successful development run does not prove that the packaged application can start.
 - A successful electron-builder build does not prove that the installer is self-contained.
-- A clean Windows installation must be tested without relying on the developer's Python installation, cached models, or network access.
+- The build machine must have Python 3.14.11 x64 for private runtime staging and verified model files installed under the current user's application data directory.
 - The current runtime lock is marked as a candidate and references a prerelease llama.cpp build.
 
-Do not publish a release installer or describe the installer as fully offline until the private Python runtime and dependencies, approved llama.cpp binaries, model artifacts, third-party notices, and clean-machine offline test are complete.
+Do not publish a release installer or describe it as fully offline until private Python staging, model staging, approved llama.cpp binaries, third-party notices, a packaged launch, and a clean-machine offline test are complete.
 
 ## Data safety
 
