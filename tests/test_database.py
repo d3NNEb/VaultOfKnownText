@@ -1,6 +1,7 @@
 """Smoke tests for the local SQLite schema."""
 from __future__ import annotations
 
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,7 +23,50 @@ class DatabaseTests(unittest.TestCase):
             version = connection.execute(
                 "SELECT version FROM schema_info"
             ).fetchone()["version"]
-            self.assertEqual(version, 1)
+            self.assertEqual(version, 2)
+
+    def test_schema_v1_migrates_conversations_to_library_scoping(self) -> None:
+        legacy_path = Path(self.temp_dir.name) / "legacy.db"
+        connection = sqlite3.connect(legacy_path)
+        connection.executescript(
+            """
+            CREATE TABLE schema_info(version INTEGER NOT NULL);
+            INSERT INTO schema_info(version) VALUES (1);
+            CREATE TABLE libraries (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            INSERT INTO libraries(name) VALUES ('Legacy library');
+            CREATE TABLE conversations (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            INSERT INTO conversations(id, title) VALUES ('legacy-conversation', 'Old chat');
+            """
+        )
+        connection.close()
+
+        initialize_database(legacy_path)
+
+        with connect(legacy_path) as migrated:
+            version = migrated.execute(
+                "SELECT version FROM schema_info"
+            ).fetchone()["version"]
+            columns = {
+                row["name"] for row in migrated.execute(
+                    "PRAGMA table_info(conversations)"
+                ).fetchall()
+            }
+            self.assertEqual(version, 2)
+            self.assertIn("library_id", columns)
+            legacy = migrated.execute(
+                "SELECT library_id FROM conversations WHERE id = ?",
+                ("legacy-conversation",),
+            ).fetchone()
+            self.assertIsNone(legacy["library_id"])
 
     def test_chunk_insert_is_searchable_through_fts(self) -> None:
         with connect(self.database_path) as connection:
