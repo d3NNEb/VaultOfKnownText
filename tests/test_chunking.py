@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from backend.ingestion.chunking import chunk_blocks
+from backend.ingestion.chunking import DocumentChunk, chunk_blocks, split_chunk_by_token_limit
 from backend.ingestion.extractors import ExtractedBlock
 
 
@@ -39,6 +39,38 @@ class ChunkingTests(unittest.TestCase):
             chunk_blocks([ExtractedBlock("text")], max_words=0)
         with self.assertRaises(ValueError):
             chunk_blocks([ExtractedBlock("text")], max_words=5, overlap_words=5)
+
+    def test_token_limit_split_uses_tokenizer_and_preserves_source_metadata(self) -> None:
+        chunk = DocumentChunk(
+            chunk_index=7,
+            text="one two three four five six seven eight nine ten",
+            heading="Chapter 2",
+            page_number=12,
+            chapter="Water",
+        )
+        pieces = split_chunk_by_token_limit(
+            chunk,
+            lambda value: len(value.split()),
+            max_tokens=5,
+            overlap_words=1,
+        )
+        self.assertEqual([piece.text for piece in pieces], [
+            "one two three four five",
+            "five six seven eight nine",
+            "nine ten",
+        ])
+        self.assertTrue(all(len(piece.text.split()) <= 5 for piece in pieces))
+        self.assertTrue(all(piece.heading == "Chapter 2" for piece in pieces))
+        self.assertTrue(all(piece.page_number == 12 for piece in pieces))
+        self.assertTrue(all(piece.chapter == "Water" for piece in pieces))
+
+    def test_token_limit_split_rejects_single_oversized_word(self) -> None:
+        with self.assertRaisesRegex(ValueError, "single whitespace-delimited word"):
+            split_chunk_by_token_limit(
+                DocumentChunk(0, "oversized"),
+                lambda value: 10,
+                max_tokens=5,
+            )
 
     def test_empty_blocks_produce_no_chunks(self) -> None:
         self.assertEqual(chunk_blocks([ExtractedBlock("  ")]), ())
