@@ -148,6 +148,19 @@ def stage_backend(extracted: Path, destination: Path) -> Path:
     return executable
 
 
+def overlay_cuda_backend(extracted: Path, destination: Path) -> Path:
+    matches = [path for path in extracted.rglob("ggml-cuda.dll") if path.is_file()]
+    if len(matches) != 1:
+        raise RuntimeInstallError(
+            f"Expected exactly one ggml-cuda.dll in CUDA backend archive; found {len(matches)}."
+        )
+    target = destination / "ggml-cuda.dll"
+    if target.exists():
+        raise RuntimeInstallError("CPU base archive unexpectedly already contains ggml-cuda.dll.")
+    shutil.copy2(matches[0], target)
+    return target
+
+
 def overlay_cuda_dlls(extracted: Path, destination: Path) -> int:
     matches = [path for path in extracted.rglob("*.dll") if CUDA_DLL_PATTERN.fullmatch(path.name)]
     if not matches:
@@ -193,9 +206,10 @@ def install(lock_path: Path, output_dir: Path, cache_dir: Path) -> None:
 
         staged_cuda = work / "staged-cuda"
         staged_cpu = work / "staged-cpu"
-        stage_backend(cuda_extract, staged_cuda)
-        dll_count = overlay_cuda_dlls(cuda_dll_extract, staged_cuda)
         stage_backend(cpu_extract, staged_cpu)
+        shutil.copytree(staged_cpu, staged_cuda)
+        overlay_cuda_backend(cuda_extract, staged_cuda)
+        dll_count = overlay_cuda_dlls(cuda_dll_extract, staged_cuda)
 
         for name, staged in (("cuda", staged_cuda), ("cpu", staged_cpu)):
             final = output_dir / name
