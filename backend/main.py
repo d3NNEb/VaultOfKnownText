@@ -20,6 +20,7 @@ from backend.ingestion.folders import (
     list_watched_folders,
     remove_watched_folder,
     sync_folder,
+    register_folder_inventory,
 )
 from backend.ingestion.service import (
     create_library,
@@ -137,15 +138,15 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         folder_id = add_watched_folder(
             paths["database"], library_id, folder_path, recursive=recursive
         )
-        result = sync_folder(
-            paths["database"], folder_id, engines.engine,
-            engine_lock=engines.operation_lock,
-        )
-        watch_status = watcher.start()
+        discovered = register_folder_inventory(paths["database"], folder_id)
+        watcher.start()
+        watch_status = watcher.request_sync(folder_id)
         emit({
             "type": "folder_added",
+            "request_id": message.get("request_id"),
             "folder_id": folder_id,
-            "sync": result,
+            "discovered": discovered,
+            "queued": True,
             "watcher": watch_status,
         })
     elif message_type == "folder_list":
@@ -164,11 +165,14 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         if not isinstance(folder_id, int) or isinstance(folder_id, bool):
             raise ValueError("folder_sync requires an integer folder_id.")
         paths = ensure_app_directories()
-        result = sync_folder(
-            paths["database"], folder_id, engines.engine,
-            engine_lock=engines.operation_lock,
-        )
-        emit({"type": "folder_synced", **result})
+        status = watcher.request_sync(folder_id)
+        emit({
+            "type": "folder_sync_queued",
+            "request_id": message.get("request_id"),
+            "folder_id": folder_id,
+            "queued": True,
+            "watcher": status,
+        })
     elif message_type == "folder_remove":
         folder_id = message.get("folder_id")
         if not isinstance(folder_id, int) or isinstance(folder_id, bool):
@@ -181,6 +185,8 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
             "removed": removed,
             "indexed_documents_retained": True,
         })
+    elif message_type == "folder_sync_status":
+        emit({"type": "folder_sync_status", **watcher.status()})
     elif message_type == "folder_watch_start":
         interval = message.get("interval_seconds", 30)
         status = watcher.start(interval)
