@@ -46,3 +46,26 @@ Windows machine.
 
 Do not place user models here. Model artifacts are installed under the
 per-user application data directory and are validated separately.
+
+
+## Acquire the pinned model artifacts
+
+From the repository root, run:
+
+```powershell
+npm run models:install
+```
+
+This explicitly downloads the generation and embedding GGUF files described by
+`runtime/lock.json` and cross-checks their IDs, roles, and destination paths
+against `models/manifest.json`. Downloads use HTTPS with normal certificate
+validation. Interrupted transfers are resumed with HTTP byte ranges when the
+server supports them. Each completed file must match its pinned SHA-256 before
+it is atomically moved into the per-user application data directory:
+
+- `%LOCALAPPDATA%\\VaultOfKnownText\\models\\llm\\answer-model.gguf`
+- `%LOCALAPPDATA%\\VaultOfKnownText\\models\\embedding\\bge-small-en-v1.5-f16.gguf`
+
+A verified existing model is not downloaded again. A checksum mismatch is
+discarded and never installed. No model download is performed during normal
+application startup.
