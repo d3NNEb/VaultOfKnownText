@@ -62,7 +62,15 @@ class LlamaCppRuntime:
         data_root = ensure_app_directories()["root"]
         generation_model = data_root / generation_relative
         embedding_location = data_root / embedding_relative
-        embedding_model = cls._resolve_single_gguf(embedding_location)
+        if embedding_location.is_dir():
+            candidates = sorted(embedding_location.glob("*.gguf"))
+            if len(candidates) > 1:
+                raise LlamaCppRuntimeError(
+                    f"Expected one embedding GGUF in {embedding_location}, found {len(candidates)}."
+                )
+            embedding_model = candidates[0] if candidates else embedding_location / "embedding-model.gguf"
+        else:
+            embedding_model = embedding_location
 
         return cls(
             runtime_dir / "llama-server.exe",
