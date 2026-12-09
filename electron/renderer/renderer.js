@@ -17,6 +17,19 @@ const elements = {
   engineStart: document.getElementById('engine-start-button'),
   refresh: document.getElementById('refresh-button'),
   newLibrary: document.getElementById('new-library-button'),
+  navOverview: document.getElementById('nav-overview'),
+  navDocuments: document.getElementById('nav-documents'),
+  overviewPage: document.getElementById('overview-page'),
+  documentsPage: document.getElementById('documents-page'),
+  documentsTitle: document.getElementById('documents-library-title'),
+  documentsNote: document.getElementById('documents-library-note'),
+  documentsList: document.getElementById('documents-list'),
+  foldersList: document.getElementById('folders-list'),
+  refreshDocuments: document.getElementById('refresh-documents'),
+  addDocuments: document.getElementById('add-documents'),
+  addFolder: document.getElementById('add-folder'),
+  renameLibrary: document.getElementById('rename-library'),
+  deleteLibrary: document.getElementById('delete-library'),
   toast: document.getElementById('toast')
 };
 
@@ -24,6 +37,7 @@ const pendingRequests = new Map();
 let libraries = [];
 let selectedLibraryId = null;
 let backendReady = false;
+let engineReady = false;
 let toastTimer;
 
 function showToast(message, isError = false) {
@@ -31,19 +45,38 @@ function showToast(message, isError = false) {
   elements.toast.classList.toggle('toast-error', isError);
   elements.toast.classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => elements.toast.classList.remove('visible'), 3500);
+  toastTimer = setTimeout(() => elements.toast.classList.remove('visible'), 4000);
 }
 
 function setBackendState(state, detail) {
   const ready = state === 'ready';
   elements.status.textContent = ready ? 'LOCAL BACKEND READY' : state.toUpperCase();
-  elements.statusDot.classList.toggle('online', ready);
+  elements.statusDot.classList.toggle('online', ready || engineReady);
   elements.statusDot.classList.toggle('offline', state === 'error');
   elements.connection.textContent = ready ? 'CONNECTED TO LOCAL BACKEND' : 'LOCAL BACKEND ' + state.toUpperCase();
   elements.backendHeading.textContent = ready ? 'Your local workspace is ready' : 'Connecting to your local workspace';
   elements.backendMessage.textContent = ready
     ? 'Private local backend connected. Inference engine status is shown below.'
     : (detail || 'Waiting for the local backend…');
+}
+
+function sendRequest(type, payload = {}, expectedType = type, timeoutMs = 30000) {
+  if (!backendReady) return Promise.reject(new Error('The local backend is not ready yet.'));
+  const requestId = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pendingRequests.delete(requestId);
+      reject(new Error('The local backend did not respond in time.'));
+    }, timeoutMs);
+    pendingRequests.set(requestId, { expectedType, resolve, reject, timer });
+    window.vault.sendBackendMessage({ ...payload, type, request_id: requestId }).catch(error => {
+      const pending = pendingRequests.get(requestId);
+      if (!pending) return;
+      pendingRequests.delete(requestId);
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
 }
 
 function handleBackendEvent(event) {
@@ -81,53 +114,47 @@ function handleBackendEvent(event) {
     showToast('Library created.');
     loadLibraries();
   }
-  if (event.type === 'library_renamed' && event.renamed) {
-    loadLibraries();
-  }
-  if (event.type === 'library_deleted' && event.deleted) {
-    loadLibraries();
-  }
-}
-
-function sendRequest(type, payload = {}, expectedType = type, timeoutMs = 30000) {
-  if (!backendReady) return Promise.reject(new Error('The local backend is not ready yet.'));
-  const requestId = crypto.randomUUID();
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      pendingRequests.delete(requestId);
-      reject(new Error('The local backend did not respond in time.'));
-    }, timeoutMs);
-    pendingRequests.set(requestId, { expectedType, resolve, reject, timer });
-    window.vault.sendBackendMessage({ ...payload, type, request_id: requestId })
-      .catch(error => {
-        const pending = pendingRequests.get(requestId);
-        if (!pending) return;
-        pendingRequests.delete(requestId);
-        clearTimeout(timer);
-        reject(error);
-      });
-  });
+  if (event.type === 'library_renamed' && event.renamed) loadLibraries();
+  if (event.type === 'library_deleted' && event.deleted) loadLibraries();
 }
 
 function updateEngine(event) {
   const state = event.state || (event.type === 'engine_stopped' ? 'stopped' : 'unknown');
-  const ready = state === 'ready';
-  elements.engineState.textContent = ready ? 'Ready' : state.replaceAll('_', ' ');
-  elements.engineStateDot.classList.toggle('ready', ready);
+  engineReady = state === 'ready';
+  elements.engineState.textContent = engineReady ? 'Ready' : state.replaceAll('_', ' ');
+  elements.engineStateDot.classList.toggle('ready', engineReady);
   elements.engineStateDot.classList.toggle('busy', state === 'starting');
-  elements.engineDetail.textContent = event.detail || (ready
-    ? 'Generation and embedding services are responding locally.'
+  elements.engineDetail.textContent = event.detail || (engineReady
+    ? 'Generation and embedding endpoints are responding.'
     : 'Start the engine when you are ready to ask questions.');
-  elements.engineStart.textContent = ready ? 'Engine is running' : 'Start local engine';
-  elements.engineStart.disabled = ready || !backendReady;
-  if (ready) {
+  elements.engineStart.textContent = engineReady ? 'Engine is running' : 'Start local engine';
+  elements.engineStart.disabled = engineReady || !backendReady;
+  if (engineReady) {
     elements.status.textContent = 'LOCAL ENGINE READY';
     elements.statusDot.classList.add('online');
     elements.backendMessage.textContent = 'Private local backend connected. Generation and embedding endpoints are responding.';
   } else if (backendReady) {
+    elements.status.textContent = 'LOCAL BACKEND READY';
+    elements.statusDot.classList.remove('online');
     elements.backendMessage.textContent = state === 'starting'
       ? 'Private local backend connected. The inference engine is starting.'
       : 'Private local backend connected. The inference engine is stopped; start it when you are ready to ask questions.';
+  }
+}
+
+function showPage(page) {
+  const documents = page === 'documents';
+  elements.overviewPage.hidden = documents;
+  elements.documentsPage.hidden = !documents;
+  elements.navOverview.classList.toggle('active', !documents);
+  elements.navDocuments.classList.toggle('active', documents);
+  if (documents) {
+    elements.navDocuments.setAttribute('aria-current', 'page');
+    elements.navOverview.removeAttribute('aria-current');
+    loadDocumentsWorkspace();
+  } else {
+    elements.navOverview.setAttribute('aria-current', 'page');
+    elements.navDocuments.removeAttribute('aria-current');
   }
 }
 
@@ -157,13 +184,23 @@ function renderLibraries() {
   elements.libraryNote.textContent = selected
     ? 'This is the active workspace. Your documents and conversations will be organized inside it.'
     : 'Create a library to begin organizing your documents.';
+  elements.documentsTitle.textContent = selected ? selected.name : 'No library selected';
+  elements.documentsNote.textContent = selected
+    ? 'Files and watched folders below belong to this library.'
+    : 'Create a library before adding documents.';
+  const hasLibrary = Boolean(selected);
+  for (const control of [elements.addDocuments, elements.addFolder, elements.renameLibrary, elements.deleteLibrary]) {
+    control.disabled = !hasLibrary;
+  }
+  return previous !== selectedLibraryId;
 }
 
 async function loadLibraries() {
   try {
     const response = await sendRequest('library_list', {}, 'library_list');
     libraries = Array.isArray(response.libraries) ? response.libraries : [];
-    renderLibraries();
+    const changed = renderLibraries();
+    if (changed && !elements.documentsPage.hidden) await loadDocumentsWorkspace();
   } catch (error) {
     showToast(error.message, true);
   }
@@ -181,19 +218,262 @@ async function loadEngineStatus() {
 async function refreshWorkspace() {
   if (!backendReady) return;
   await Promise.all([loadLibraries(), loadEngineStatus()]);
+  if (!elements.documentsPage.hidden) await loadDocumentsWorkspace();
 }
 
 async function createLibrary() {
   const name = window.prompt('Enter a name for your new library:');
   if (name === null) return;
-  if (!name.trim()) {
-    showToast('Please enter a library name.', true);
-    return;
-  }
+  if (!name.trim()) return showToast('Please enter a library name.', true);
   try {
     await sendRequest('library_create', { name: name.trim() }, 'library_created');
   } catch (error) {
     showToast(error.message, true);
+  }
+}
+
+async function renameCurrentLibrary() {
+  const library = libraries.find(item => item.id === selectedLibraryId);
+  if (!library) return;
+  const name = window.prompt('Rename this library:', library.name);
+  if (name === null) return;
+  if (!name.trim()) return showToast('Please enter a library name.', true);
+  try {
+    const result = await sendRequest('library_rename', {
+      library_id: selectedLibraryId, name: name.trim()
+    }, 'library_renamed');
+    if (result.renamed) showToast('Library renamed.');
+    await loadLibraries();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function deleteCurrentLibrary() {
+  const library = libraries.find(item => item.id === selectedLibraryId);
+  if (!library) return;
+  const confirmed = window.confirm(
+    'Delete "' + library.name + '" and all of its indexed documents, watched-folder registrations, and conversations? Original files on disk will NOT be deleted. This cannot be undone.'
+  );
+  if (!confirmed) return;
+  try {
+    const result = await sendRequest('library_delete', { library_id: selectedLibraryId }, 'library_deleted');
+    if (result.deleted) {
+      showToast('Library and indexed data deleted. Original files were left untouched.');
+      await loadLibraries();
+      await loadDocumentsWorkspace();
+    } else {
+      showToast('That library no longer exists.', true);
+    }
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function formatBytes(value) {
+  const bytes = Number(value) || 0;
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
+function createElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function renderDocuments(documents) {
+  elements.documentsList.replaceChildren();
+  if (!documents.length) {
+    elements.documentsList.append(createElement('p', 'empty-state', 'No indexed documents yet. Add files or watch a folder to get started.'));
+    return;
+  }
+  for (const documentInfo of documents) {
+    const row = createElement('div', 'document-row');
+    const main = createElement('div', 'document-main');
+    main.append(createElement('span', 'document-name', documentInfo.filename));
+    main.append(createElement('span', 'document-path', documentInfo.path));
+    const chunks = Number(documentInfo.chunk_count) || 0;
+    const embedded = Number(documentInfo.embedded_count) || 0;
+    const indexed = createElement('div', 'document-meta', chunks + ' chunks · ' + formatBytes(documentInfo.size_bytes));
+    const embedding = createElement('div', 'document-meta');
+    const pill = createElement('span', 'status-pill ' + (chunks > 0 && embedded === chunks ? 'complete' : 'pending'),
+      chunks > 0 && embedded === chunks ? 'Embeddings ready' : embedded + '/' + chunks + ' embedded');
+    embedding.append(pill);
+    const actions = createElement('div', 'row-actions');
+    if (chunks > 0 && embedded !== chunks && engineReady) {
+      const embed = createElement('button', 'small-button', 'Generate embeddings');
+      embed.type = 'button';
+      embed.addEventListener('click', () => embedDocument(documentInfo.id, embed));
+      actions.append(embed);
+    }
+    const remove = createElement('button', 'small-button danger', 'Remove');
+    remove.type = 'button';
+    remove.addEventListener('click', () => removeDocument(documentInfo));
+    actions.append(remove);
+    row.append(main, indexed, embedding, actions);
+    elements.documentsList.append(row);
+  }
+}
+
+function renderFolders(folders) {
+  elements.foldersList.replaceChildren();
+  if (!folders.length) {
+    elements.foldersList.append(createElement('p', 'empty-state', 'No watched folders. Add a folder to automatically discover supported documents.'));
+    return;
+  }
+  for (const folder of folders) {
+    const row = createElement('div', 'folder-row');
+    const main = createElement('div', 'folder-main');
+    main.append(createElement('span', 'folder-path', folder.path));
+    const details = createElement('div', 'folder-details');
+    details.append(createElement('span', '', folder.recursive ? 'Including subfolders' : 'Top-level files only'));
+    details.append(createElement('span', '', folder.enabled ? 'Watching' : 'Disabled'));
+    main.append(details);
+    const actions = createElement('div', 'row-actions');
+    const sync = createElement('button', 'small-button', 'Sync now');
+    sync.type = 'button';
+    sync.addEventListener('click', () => syncFolder(folder.id, sync));
+    const remove = createElement('button', 'small-button danger', 'Stop watching');
+    remove.type = 'button';
+    remove.addEventListener('click', () => removeFolder(folder));
+    actions.append(sync, remove);
+    row.append(main, actions);
+    elements.foldersList.append(row);
+  }
+}
+
+async function loadDocumentsWorkspace() {
+  if (!backendReady || !selectedLibraryId) {
+    renderDocuments([]);
+    renderFolders([]);
+    return;
+  }
+  elements.documentsList.replaceChildren(createElement('p', 'empty-state', 'Loading indexed documents…'));
+  elements.foldersList.replaceChildren(createElement('p', 'empty-state', 'Loading watched folders…'));
+  try {
+    const [documents, folders] = await Promise.all([
+      sendRequest('document_list', { library_id: selectedLibraryId }, 'document_list'),
+      sendRequest('folder_list', { library_id: selectedLibraryId }, 'folder_list')
+    ]);
+    if (documents.library_id !== selectedLibraryId) return;
+    renderDocuments(Array.isArray(documents.documents) ? documents.documents : []);
+    renderFolders(Array.isArray(folders.folders) ? folders.folders : []);
+  } catch (error) {
+    showToast(error.message, true);
+    renderDocuments([]);
+    renderFolders([]);
+  }
+}
+
+async function addDocuments() {
+  if (!selectedLibraryId) return;
+  try {
+    const paths = await window.vault.pickDocuments();
+    if (!paths || !paths.length) return;
+    let indexed = 0;
+    let failed = 0;
+    for (const path of paths) {
+      try {
+        const result = await sendRequest('document_ingest', {
+          library_id: selectedLibraryId, path
+        }, 'document_ingested', 180000);
+        indexed += 1;
+        if (engineReady) {
+          await sendRequest('document_embed', { document_id: result.document_id }, 'document_embedded', 180000);
+        }
+      } catch (error) {
+        failed += 1;
+        showToast('Could not index ' + path.split(/[\\/]/).pop() + ': ' + error.message, true);
+      }
+    }
+    await loadDocumentsWorkspace();
+    if (failed) showToast(indexed + ' file(s) indexed; ' + failed + ' failed.', true);
+    else showToast(indexed + ' file(s) indexed' + (engineReady ? ' and embedded.' : '. Embeddings can be generated when the engine is running.'));
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function addFolder() {
+  if (!selectedLibraryId) return;
+  try {
+    const path = await window.vault.pickFolder();
+    if (!path) return;
+    const result = await sendRequest('folder_add', {
+      library_id: selectedLibraryId, path, recursive: true
+    }, 'folder_added', 300000);
+    const summary = result.sync || {};
+    await loadDocumentsWorkspace();
+    showToast('Folder added: ' + (summary.indexed || 0) + ' indexed, ' +
+      (summary.unchanged || 0) + ' unchanged, ' + (summary.deleted || 0) +
+      ' removed from index, ' + ((summary.errors || []).length) + ' errors.');
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function syncFolder(folderId, button) {
+  button.disabled = true;
+  button.textContent = 'Syncing…';
+  try {
+    const result = await sendRequest('folder_sync', { folder_id: folderId }, 'folder_synced', 300000);
+    await loadDocumentsWorkspace();
+    showToast('Sync complete: ' + (result.indexed || 0) + ' indexed, ' +
+      (result.unchanged || 0) + ' unchanged, ' + (result.deleted || 0) +
+      ' removed from index, ' + ((result.errors || []).length) + ' errors.');
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Sync now';
+  }
+}
+
+async function removeFolder(folder) {
+  const confirmed = window.confirm(
+    'Stop watching this folder? Documents already indexed from it will remain in the library. No files on disk will be changed.'
+  );
+  if (!confirmed) return;
+  try {
+    const result = await sendRequest('folder_remove', { folder_id: folder.id }, 'folder_removed');
+    await loadDocumentsWorkspace();
+    showToast(result.removed ? 'Folder watch removed. Indexed documents were retained.' : 'Folder was already removed.');
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function removeDocument(documentInfo) {
+  const confirmed = window.confirm(
+    'Remove "' + documentInfo.filename + '" from this library index? The original file on disk will not be deleted.'
+  );
+  if (!confirmed) return;
+  try {
+    const result = await sendRequest('document_delete', {
+      library_id: selectedLibraryId, path: documentInfo.path
+    }, 'document_deleted');
+    await loadDocumentsWorkspace();
+    showToast(result.deleted ? 'Document removed from the index. Original file was left untouched.' : 'Document was not found in this library.');
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function embedDocument(documentId, button) {
+  button.disabled = true;
+  button.textContent = 'Embedding…';
+  try {
+    const result = await sendRequest('document_embed', { document_id: documentId }, 'document_embedded', 180000);
+    await loadDocumentsWorkspace();
+    showToast(result.embedded_chunks + ' chunks embedded (' + result.dimensions + ' dimensions).');
+  } catch (error) {
+    showToast(error.message, true);
+    button.disabled = false;
+    button.textContent = 'Generate embeddings';
   }
 }
 
@@ -205,6 +485,7 @@ async function startEngine() {
     const response = await sendRequest('engine_start', {}, 'engine_started', 180000);
     updateEngine(response);
     showToast('Local inference engine is ready.');
+    if (!elements.documentsPage.hidden) await loadDocumentsWorkspace();
   } catch (error) {
     elements.engineStart.disabled = false;
     elements.engineStart.textContent = 'Start local engine';
@@ -227,12 +508,20 @@ async function initialize() {
   }
 }
 
-elements.librarySelect.addEventListener('change', () => {
+elements.librarySelect.addEventListener('change', async () => {
   selectedLibraryId = Number(elements.librarySelect.value) || null;
   renderLibraries();
+  if (!elements.documentsPage.hidden) await loadDocumentsWorkspace();
 });
 elements.newLibrary.addEventListener('click', createLibrary);
 elements.refresh.addEventListener('click', refreshWorkspace);
 elements.engineStart.addEventListener('click', startEngine);
+elements.navOverview.addEventListener('click', () => showPage('overview'));
+elements.navDocuments.addEventListener('click', () => showPage('documents'));
+elements.refreshDocuments.addEventListener('click', loadDocumentsWorkspace);
+elements.addDocuments.addEventListener('click', addDocuments);
+elements.addFolder.addEventListener('click', addFolder);
+elements.renameLibrary.addEventListener('click', renameCurrentLibrary);
+elements.deleteLibrary.addEventListener('click', deleteCurrentLibrary);
 
 initialize();
