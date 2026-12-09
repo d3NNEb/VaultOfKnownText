@@ -8,6 +8,7 @@ import traceback
 from backend.core.database import connect, initialize_database
 from backend.core.engine_manager import EngineManager
 from backend.core.paths import ensure_app_directories
+from backend.ingestion.embeddings import embed_document, get_embedding_status
 from backend.ingestion.service import (
     create_library,
     delete_document,
@@ -68,6 +69,36 @@ def handle(message: dict, engines: EngineManager) -> bool:
             "status": result.status,
             "chunk_count": result.chunk_count,
             "sha256": result.sha256,
+        })
+    elif message_type == "document_embed":
+        document_id = message.get("document_id")
+        batch_size = message.get("batch_size", 32)
+        if not isinstance(document_id, int) or isinstance(document_id, bool):
+            raise ValueError("document_embed requires an integer document_id.")
+        if not isinstance(batch_size, int) or isinstance(batch_size, bool):
+            raise ValueError("document_embed batch_size must be an integer.")
+        paths = ensure_app_directories()
+        result = embed_document(
+            paths["database"],
+            document_id,
+            engines.engine,
+            batch_size=batch_size,
+        )
+        emit({
+            "type": "document_embedded",
+            "request_id": message.get("request_id"),
+            "document_id": result.document_id,
+            "embedded_chunks": result.embedded_chunks,
+            "dimensions": result.dimensions,
+        })
+    elif message_type == "document_embedding_status":
+        document_id = message.get("document_id")
+        if not isinstance(document_id, int) or isinstance(document_id, bool):
+            raise ValueError("document_embedding_status requires an integer document_id.")
+        paths = ensure_app_directories()
+        emit({
+            "type": "document_embedding_status",
+            **get_embedding_status(paths["database"], document_id),
         })
     elif message_type == "document_list":
         library_id = message.get("library_id")
