@@ -66,7 +66,7 @@ class DatabaseTests(unittest.TestCase):
                 "SELECT library_id FROM conversations WHERE id = ?",
                 ("legacy-conversation",),
             ).fetchone()
-            self.assertIsNone(legacy["library_id"])
+            self.assertEqual(legacy["library_id"], 1)
 
     def test_chunk_insert_is_searchable_through_fts(self) -> None:
         with connect(self.database_path) as connection:
