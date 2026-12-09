@@ -94,6 +94,17 @@ class EngineTests(unittest.TestCase):
             ):
                 engine._request(engine.embedding_url, "/v1/embeddings", {"input": ["text"]})
 
+    def test_count_tokens_uses_embedding_model_tokenizer(self):
+        engine = LlamaCppEngine()
+        with patch.object(engine, "_request", return_value={"tokens": [101, 202, 303]}) as request:
+            self.assertEqual(engine.count_tokens("one two"), 3)
+        self.assertEqual(request.call_args.args[0], engine.embedding_url)
+        self.assertEqual(request.call_args.args[1], "/tokenize")
+        self.assertEqual(request.call_args.args[2], {
+            "content": "one two",
+            "add_special": True,
+        })
+
     def test_embedding_vectors_are_returned_in_input_order(self):
         engine = LlamaCppEngine()
         with patch.object(engine, "_request", return_value={"data": [
