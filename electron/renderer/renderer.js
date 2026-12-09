@@ -37,7 +37,13 @@ const elements = {
   libraryDialogDescription: document.getElementById('library-dialog-description'),
   libraryNameInput: document.getElementById('library-name-input'),
   libraryDialogSave: document.getElementById('library-dialog-save'),
-  libraryDialogCancel: document.getElementById('library-dialog-cancel')
+  libraryDialogCancel: document.getElementById('library-dialog-cancel'),
+  confirmDialog: document.getElementById('confirm-dialog'),
+  confirmDialogTitle: document.getElementById('confirm-dialog-title'),
+  confirmDialogMessage: document.getElementById('confirm-dialog-message'),
+  confirmDialogAccept: document.getElementById('confirm-dialog-accept'),
+  confirmDialogCancel: document.getElementById('confirm-dialog-cancel'),
+  confirmDialogIcon: document.getElementById('confirm-dialog-icon')
 };
 
 const pendingRequests = new Map();
@@ -48,6 +54,7 @@ let engineReady = false;
 let toastTimer;
 let libraryDialogMode = null;
 let libraryDialogLibraryId = null;
+let confirmDialogResolver = null;
 
 function showToast(message, isError = false) {
   elements.toast.textContent = message;
@@ -224,6 +231,39 @@ async function refreshWorkspace() {
   if (!elements.documentsPage.hidden) await loadDocumentsWorkspace();
 }
 
+function showConfirmDialog({ title, message, confirmText = 'Continue', danger = false }) {
+  return new Promise(resolve => {
+    confirmDialogResolver = resolve;
+    elements.confirmDialogTitle.textContent = title;
+    elements.confirmDialogMessage.textContent = message;
+    elements.confirmDialogAccept.textContent = confirmText;
+    elements.confirmDialogAccept.classList.toggle('danger-button', danger);
+    elements.confirmDialogAccept.classList.toggle('primary-button', !danger);
+    elements.confirmDialogIcon.classList.toggle('warning', danger);
+    elements.confirmDialogIcon.textContent = danger ? '!' : '?';
+    elements.confirmDialog.hidden = false;
+    elements.confirmDialogCancel.focus();
+  });
+}
+
+function closeConfirmDialog(confirmed) {
+  elements.confirmDialog.hidden = true;
+  if (confirmDialogResolver) {
+    const resolve = confirmDialogResolver;
+    confirmDialogResolver = null;
+    resolve(confirmed);
+  }
+}
+
+elements.confirmDialogAccept.addEventListener('click', () => closeConfirmDialog(true));
+elements.confirmDialogCancel.addEventListener('click', () => closeConfirmDialog(false));
+elements.confirmDialog.addEventListener('click', event => {
+  if (event.target === elements.confirmDialog) closeConfirmDialog(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !elements.confirmDialog.hidden) closeConfirmDialog(false);
+});
+
 function openLibraryDialog(mode, library = null) {
   libraryDialogMode = mode;
   libraryDialogLibraryId = library ? library.id : null;
@@ -291,9 +331,12 @@ async function renameCurrentLibrary() {
 async function deleteCurrentLibrary() {
   const library = libraries.find(item => item.id === selectedLibraryId);
   if (!library) return;
-  const confirmed = window.confirm(
-    'Delete "' + library.name + '" and all of its indexed documents, watched-folder registrations, and conversations? Original files on disk will NOT be deleted. This cannot be undone.'
-  );
+  const confirmed = await showConfirmDialog({
+    title: 'Delete this library?',
+    message: 'Delete "' + library.name + '" and all its indexed documents, watched-folder registrations, and conversations? Original files on disk will NOT be deleted. This cannot be undone.',
+    confirmText: 'Delete library',
+    danger: true
+  });
   if (!confirmed) return;
   try {
     const result = await sendRequest('library_delete', { library_id: selectedLibraryId }, 'library_deleted');
@@ -473,9 +516,12 @@ async function syncFolder(folderId, button) {
 }
 
 async function removeFolder(folder) {
-  const confirmed = window.confirm(
-    'Stop watching this folder? Documents already indexed from it will remain in the library. No files on disk will be changed.'
-  );
+  const confirmed = await showConfirmDialog({
+    title: 'Stop watching this folder?',
+    message: 'Documents already indexed from this folder will remain in the library. No files on disk will be changed.',
+    confirmText: 'Stop watching',
+    danger: true
+  });
   if (!confirmed) return;
   try {
     const result = await sendRequest('folder_remove', { folder_id: folder.id }, 'folder_removed');
@@ -487,9 +533,12 @@ async function removeFolder(folder) {
 }
 
 async function removeDocument(documentInfo) {
-  const confirmed = window.confirm(
-    'Remove "' + documentInfo.filename + '" from this library index? The original file on disk will not be deleted.'
-  );
+  const confirmed = await showConfirmDialog({
+    title: 'Remove document from index?',
+    message: 'Remove "' + documentInfo.filename + '" from this library? The original file on disk will not be deleted.',
+    confirmText: 'Remove document',
+    danger: true
+  });
   if (!confirmed) return;
   try {
     const result = await sendRequest('document_delete', {
