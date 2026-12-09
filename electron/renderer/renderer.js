@@ -451,6 +451,18 @@ function renderAssistantResponse(response, sources) {
     .map(sourceId => (sources || []).find(item => item.source_id === sourceId))
     .filter(Boolean);
 
+  const topicMatch = response.match(/^\\s*(?:[*-]|\\d+[.)])\\s+\\*\\*(.+?):?\\*\\*/);
+  if (topicMatch) {
+    const topic = topicMatch[1].trim().replace(/\\s+/g, ' ');
+    const explore = createElement('button', 'inline-explore-button', 'Explore ' + topic);
+    explore.type = 'button';
+    explore.addEventListener('click', () => {
+      const prompt = 'Tell me more about ' + topic + ', including practical details and any relevant cautions from my documents.';
+      submitChatQuestion({ preventDefault() {} }, prompt);
+    });
+    controls.append(explore);
+  }
+
   if (resolvedSources.length) {
     resolvedSources.forEach((source, index) => {
       const group = createElement('div', 'inline-source-group');
@@ -467,18 +479,6 @@ function renderAssistantResponse(response, sources) {
       group.append(toggle, card);
       controls.append(group);
     });
-  }
-
-  const topicMatch = response.match(/^\\s*(?:[*-]|\\d+[.)])\\s+\\*\\*(.+?):?\\*\\*/);
-  if (topicMatch) {
-    const topic = topicMatch[1].trim().replace(/\\s+/g, ' ');
-    const explore = createElement('button', 'inline-explore-button', 'Explore ' + topic);
-    explore.type = 'button';
-    explore.addEventListener('click', () => {
-      const prompt = 'Tell me more about ' + topic + ', including practical details and any relevant cautions from my documents.';
-      submitChatQuestion({ preventDefault() {} }, prompt);
-    });
-    controls.append(explore);
   }
 
   const divider = document.createElement('hr');
