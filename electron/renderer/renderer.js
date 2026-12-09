@@ -1,20 +1,18 @@
 'use strict';
 
 const elements = {
-  status: document.getElementById('engine-status'),
-  statusDot: document.getElementById('status-dot'),
-  connection: document.getElementById('connection-label'),
-  backendHeading: document.getElementById('backend-heading'),
-  backendMessage: document.getElementById('backend-message'),
-  version: document.getElementById('app-version'),
+  appShell: document.querySelector('.app-shell'),
+  startupScreen: document.getElementById('startup-screen'),
+  startupHeading: document.getElementById('startup-heading'),
+  startupMessage: document.getElementById('startup-message'),
+  startupError: document.getElementById('startup-error'),
+  startupRetry: document.getElementById('startup-retry'),
+  overviewAddDocuments: document.getElementById('overview-add-documents'),
+  overviewAddFolder: document.getElementById('overview-add-folder'),
   librarySelect: document.getElementById('library-select'),
   libraryCount: document.getElementById('library-count'),
   selectedLibrary: document.getElementById('selected-library-name'),
   libraryNote: document.getElementById('library-note'),
-  engineState: document.getElementById('engine-state'),
-  engineStateDot: document.getElementById('engine-state-dot'),
-  engineDetail: document.getElementById('engine-detail'),
-  engineStart: document.getElementById('engine-start-button'),
   refresh: document.getElementById('refresh-button'),
   newLibrary: document.getElementById('new-library-button'),
   navOverview: document.getElementById('nav-overview'),
@@ -61,6 +59,7 @@ let libraries = [];
 let selectedLibraryId = null;
 let backendReady = false;
 let engineReady = false;
+let startupInProgress = false;
 let toastTimer;
 let libraryDialogMode = null;
 let libraryDialogLibraryId = null;
@@ -75,18 +74,6 @@ function showToast(message, isError = false) {
   elements.toast.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => elements.toast.classList.remove('visible'), 4000);
-}
-
-function setBackendState(state, detail) {
-  const ready = state === 'ready';
-  elements.status.textContent = ready ? 'LOCAL BACKEND READY' : state.toUpperCase();
-  elements.statusDot.classList.toggle('online', ready || engineReady);
-  elements.statusDot.classList.toggle('offline', state === 'error');
-  elements.connection.textContent = ready ? 'CONNECTED TO LOCAL BACKEND' : 'LOCAL BACKEND ' + state.toUpperCase();
-  elements.backendHeading.textContent = ready ? 'Your local workspace is ready' : 'Connecting to your local workspace';
-  elements.backendMessage.textContent = ready
-    ? 'Private local backend connected. Inference engine status is shown below.'
-    : (detail || 'Waiting for the local backend…');
 }
 
 function sendRequest(type, payload = {}, expectedType = type, timeoutMs = 30000) {
@@ -113,15 +100,17 @@ function handleBackendEvent(event) {
 
   if (event.type === 'ready') {
     backendReady = true;
-    setBackendState('ready', event.message);
-    elements.engineStart.disabled = false;
-    refreshWorkspace();
+    elements.startupHeading.textContent = 'Preparing your workspace';
+    elements.startupMessage.textContent = 'Starting the local AI engine and loading your models…';
+    startEngine();
   } else if (event.type === 'error') {
     const pending = event.request_id ? pendingRequests.get(event.request_id) : null;
     if (pending) {
       pendingRequests.delete(event.request_id);
       clearTimeout(pending.timer);
       pending.reject(new Error(event.message || 'The backend reported an error.'));
+    } else if (!engineReady) {
+      showStartupError(event.message || 'The local services could not be started.');
     } else {
       showToast(event.message || 'The backend reported an error.', true);
     }
@@ -147,29 +136,10 @@ function handleBackendEvent(event) {
 function updateEngine(event) {
   const state = event.state || (event.type === 'engine_stopped' ? 'stopped' : 'unknown');
   engineReady = state === 'ready';
-  elements.engineState.textContent = engineReady ? 'Ready' : state.replaceAll('_', ' ');
-  elements.engineStateDot.classList.toggle('ready', engineReady);
-  elements.engineStateDot.classList.toggle('busy', state === 'starting');
-  elements.engineDetail.textContent = event.detail || (engineReady
-    ? 'Generation and embedding endpoints are responding.'
-    : 'Start the engine when you are ready to ask questions.');
-  elements.engineStart.textContent = engineReady ? 'Engine is running' : 'Start local engine';
-  elements.engineStart.disabled = engineReady || !backendReady;
   elements.chatSend.disabled = !selectedLibraryId || !engineReady || chatBusy;
   elements.chatHint.textContent = !selectedLibraryId
     ? 'Create or select a library to begin.'
-    : (!engineReady ? 'Start the local engine before asking a question.' : 'Answers use only evidence found in this library.');
-  if (engineReady) {
-    elements.status.textContent = 'LOCAL ENGINE READY';
-    elements.statusDot.classList.add('online');
-    elements.backendMessage.textContent = 'Private local backend connected. Generation and embedding endpoints are responding.';
-  } else if (backendReady) {
-    elements.status.textContent = 'LOCAL BACKEND READY';
-    elements.statusDot.classList.remove('online');
-    elements.backendMessage.textContent = state === 'starting'
-      ? 'Private local backend connected. The inference engine is starting.'
-      : 'Private local backend connected. The inference engine is stopped; start it when you are ready to ask questions.';
-  }
+    : 'Answers use only evidence found in this library.';
 }
 
 function showPage(page) {
@@ -249,19 +219,11 @@ async function loadLibraries() {
   }
 }
 
-async function loadEngineStatus() {
-  try {
-    const response = await sendRequest('engine_status', {}, 'engine_status');
-    updateEngine(response);
-  } catch (error) {
-    showToast(error.message, true);
-  }
-}
-
 async function refreshWorkspace() {
-  if (!backendReady) return;
-  await Promise.all([loadLibraries(), loadEngineStatus()]);
+  if (!backendReady || !engineReady) return;
+  await loadLibraries();
   if (!elements.documentsPage.hidden) await loadDocumentsWorkspace();
+  if (!elements.chatPage.hidden) await loadChatWorkspace();
 }
 
 function showConfirmDialog({ title, message, confirmText = 'Continue', danger = false }) {
@@ -651,7 +613,7 @@ async function submitChatQuestion(event, followUpQuestion = null) {
     return;
   }
   if (!engineReady) {
-    showToast('Start the local inference engine before asking questions.', true);
+    showToast('The local workspace is not ready. Restart the app and try again.', true);
     return;
   }
   chatBusy = true;
@@ -690,9 +652,7 @@ async function submitChatQuestion(event, followUpQuestion = null) {
     elements.chatInput.disabled = false;
     elements.chatSend.disabled = !selectedLibraryId || !engineReady;
     elements.chatSend.textContent = 'Send question';
-    elements.chatHint.textContent = engineReady
-      ? 'Answers use only evidence found in this library.'
-      : 'Start the local engine before asking a question.';
+    elements.chatHint.textContent = 'Answers use only evidence found in this library.';
     renderChatMessages();
     elements.chatInput.focus();
   }
@@ -820,7 +780,7 @@ async function addDocuments() {
     }
     await loadDocumentsWorkspace();
     if (failed) showToast(indexed + ' file(s) indexed; ' + failed + ' failed.', true);
-    else showToast(indexed + ' file(s) indexed' + (engineReady ? ' and embedded.' : '. Embeddings can be generated when the engine is running.'));
+    else showToast(indexed + ' file(s) indexed and embedded.');
   } catch (error) {
     showToast(error.message, true);
   }
@@ -911,34 +871,50 @@ async function embedDocument(documentId, button) {
   }
 }
 
+function showStartupError(message) {
+  elements.startupHeading.textContent = 'We couldn’t start your workspace';
+  elements.startupMessage.textContent = 'VaultOfKnownText was unable to initialize its local services.';
+  elements.startupError.textContent = message;
+  elements.startupError.hidden = false;
+  elements.startupRetry.hidden = !backendReady;
+  elements.startupRetry.textContent = 'Try again';
+  startupInProgress = false;
+}
+
+function finishStartup() {
+  elements.startupScreen.hidden = true;
+  elements.appShell.hidden = false;
+}
+
 async function startEngine() {
-  elements.engineStart.disabled = true;
-  elements.engineStart.textContent = 'Starting engine…';
-  elements.engineDetail.textContent = 'Starting the local generation and embedding services. This can take a little while.';
+  if (startupInProgress || engineReady) return;
+  startupInProgress = true;
+  elements.startupRetry.hidden = true;
+  elements.startupError.hidden = true;
+  elements.startupHeading.textContent = 'Preparing your workspace';
+  elements.startupMessage.textContent = 'Starting the local AI engine and loading your models…';
   try {
-    const response = await sendRequest('engine_start', {}, 'engine_started', 180000);
+    const response = await sendRequest('engine_start', {}, 'engine_started', 240000);
     updateEngine(response);
-    showToast('Local inference engine is ready.');
-    if (!elements.documentsPage.hidden) await loadDocumentsWorkspace();
+    if (!engineReady) throw new Error(response.detail || 'The local AI engine did not become ready.');
+    finishStartup();
+    startupInProgress = false;
+    await refreshWorkspace();
   } catch (error) {
-    elements.engineStart.disabled = false;
-    elements.engineStart.textContent = 'Start local engine';
-    elements.engineDetail.textContent = error.message;
-    showToast(error.message, true);
+    showStartupError(error.message || 'The local AI engine could not be started.');
   }
 }
 
 async function initialize() {
   window.vault.onBackendEvent(handleBackendEvent);
+  elements.startupHeading.textContent = 'Preparing your workspace';
+  elements.startupMessage.textContent = 'Connecting to your private local services…';
   try {
-    elements.version.textContent = 'Version ' + await window.vault.getVersion();
     const backend = await window.vault.getBackendStatus();
-    if (!backend.running) throw new Error('The local backend process is not running.');
+    if (!backend.running) throw new Error('The local application service is not running. Close and reopen VaultOfKnownText to try again.');
     await window.vault.sendBackendMessage({ type: 'ping' });
   } catch (error) {
-    setBackendState('error', error.message);
-    elements.engineStart.disabled = true;
-    showToast(error.message, true);
+    showStartupError(error.message);
   }
 }
 
@@ -964,7 +940,12 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !elements.libraryDialog.hidden) closeLibraryDialog();
 });
 elements.refresh.addEventListener('click', refreshWorkspace);
-elements.engineStart.addEventListener('click', startEngine);
+elements.startupRetry.addEventListener('click', () => {
+  if (backendReady) startEngine();
+  else initialize();
+});
+elements.overviewAddDocuments.addEventListener('click', addDocuments);
+elements.overviewAddFolder.addEventListener('click', addFolder);
 elements.navOverview.addEventListener('click', () => showPage('overview'));
 elements.navDocuments.addEventListener('click', () => showPage('documents'));
 elements.navChat.addEventListener('click', () => showPage('chat'));
