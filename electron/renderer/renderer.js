@@ -428,7 +428,7 @@ function renderSourceCard(source) {
 function renderAssistantResponse(response, sources) {
   const block = createElement('section', 'answer-response');
   const body = createElement('div', 'answer-paragraph');
-  const citationPattern = /\\[S(\\d+)\\]/g;
+  const citationPattern = /\[S(\d+)\]/g;
   const sourceIds = [];
   let lastIndex = 0;
   let match;
@@ -451,9 +451,9 @@ function renderAssistantResponse(response, sources) {
     .map(sourceId => (sources || []).find(item => item.source_id === sourceId))
     .filter(Boolean);
 
-  const topicMatch = response.match(/^\\s*(?:[*-]|\\d+[.)])\\s+\\*\\*(.+?):?\\*\\*/);
+  const topicMatch = response.match(/^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?):?\*\*/);
   if (topicMatch) {
-    const topic = topicMatch[1].trim().replace(/\\s+/g, ' ');
+    const topic = topicMatch[1].trim().replace(/\s+/g, ' ');
     const explore = createElement('button', 'inline-explore-button', 'Explore ' + topic);
     explore.type = 'button';
     explore.addEventListener('click', () => {
@@ -490,15 +490,15 @@ function renderAssistantResponse(response, sources) {
 
 function renderAssistantContent(message) {
   const content = createElement('div', 'message-content assistant-content');
-  const lines = String(message.content || '').split(/\\r?\\n/);
+  const lines = String(message.content || '').split(/\r?\n/);
   const responses = [];
   let current = [];
 
-  const isBullet = line => /^\\s*(?:[*-]|\\d+[.)])\\s+/.test(line);
-  const isSectionHeading = line => /^\\s*\\*\\*[^*]+\\*\\*\\s*:?[ \\t]*$/.test(line);
+  const isBullet = line => /^\s*(?:[*-]|\d+[.)])\s+/.test(line);
+  const isSectionHeading = line => /^\s*\*\*[^*]+\*\*\s*:?[ \t]*$/.test(line);
 
   const flush = () => {
-    const response = current.join('\\n').trim();
+    const response = current.join('\n').trim();
     if (response) responses.push(response);
     current = [];
   };
