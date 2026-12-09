@@ -25,10 +25,12 @@
 
       <nav class="sidebar-section" aria-label="Main navigation">
         <div class="section-heading">WORKSPACE</div>
-        <button class="nav-item active" type="button" aria-current="page">
+        <button id="nav-overview" class="nav-item active" type="button" aria-current="page">
           <span aria-hidden="true">◈</span> Overview
         </button>
-        <div class="nav-item nav-item-muted"><span aria-hidden="true">▤</span> Documents <small>M10.2</small></div>
+        <button id="nav-documents" class="nav-item" type="button">
+          <span aria-hidden="true">▤</span> Documents
+        </button>
         <div class="nav-item nav-item-muted"><span aria-hidden="true">⌕</span> Conversations <small>M10.3</small></div>
       </nav>
 
@@ -50,7 +52,7 @@
         <span class="offline-label"><span aria-hidden="true">●</span> OFFLINE-FIRST</span>
       </header>
 
-      <section class="page-content">
+      <section class="page-content" id="overview-page">
         <div class="page-heading">
           <div>
             <div class="eyebrow">YOUR DOCUMENTS. YOUR ANSWERS.</div>
@@ -120,6 +122,56 @@
             <div class="milestone"><span>03</span><div><strong>Ask your vault</strong><small>Coming after library</small></div></div>
           </div>
         </section>
+
+      <section class="page-content document-page" id="documents-page" hidden>
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">YOUR CONTENT</div>
+            <h1>Documents</h1>
+            <p class="page-description">Manage the files indexed in your selected library and keep watched folders in sync.</p>
+          </div>
+          <button id="refresh-documents" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+
+        <section class="status-banner compact-banner">
+          <div class="status-symbol">▤</div>
+          <div class="status-copy">
+            <strong id="documents-library-title">Selected library</strong>
+            <p id="documents-library-note">Choose a library to view its indexed documents.</p>
+          </div>
+        </section>
+
+        <section class="panel document-panel">
+          <div class="section-toolbar">
+            <div>
+              <span class="panel-eyebrow">INDEXED CONTENT</span>
+              <h2>Documents in this library</h2>
+            </div>
+            <div class="toolbar-actions">
+              <button id="rename-library" class="secondary-button" type="button">Rename library</button>
+              <button id="delete-library" class="danger-button" type="button">Delete library</button>
+              <button id="add-documents" class="primary-button" type="button">＋ Add documents</button>
+            </div>
+          </div>
+          <div id="documents-list" class="document-list">
+            <p class="empty-state">Loading indexed documents…</p>
+          </div>
+        </section>
+
+        <section class="panel document-panel folders-panel">
+          <div class="section-toolbar">
+            <div>
+              <span class="panel-eyebrow">AUTOMATIC UPDATES</span>
+              <h2>Watched folders</h2>
+            </div>
+            <button id="add-folder" class="primary-button" type="button">＋ Watch a folder</button>
+          </div>
+          <p class="panel-note folder-explainer">VaultOfKnownText checks watched folders periodically. New and changed supported files are indexed; files removed from a completely scanned folder are removed from this library's index, not from disk.</p>
+          <div id="folders-list" class="folder-list">
+            <p class="empty-state">Loading watched folders…</p>
+          </div>
+        </section>
+      </section>
 
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
       </section>
