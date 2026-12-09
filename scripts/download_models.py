@@ -84,7 +84,7 @@ def load_model_plan(lock_path: Path, manifest_path: Path, data_root: Path) -> li
             revision = item["revision"]
             license_name = item["license"]
             artifact = item["artifact"]
-        except (KeyError, AttributeError) as exc:
+        except (KeyError, AttributeError, TypeError) as exc:
             raise ModelDownloadError(f"Model lock entry is incomplete: {exc}") from exc
 
         if not all(isinstance(value, str) and value for value in (model_id, role, filename, url, revision, license_name, artifact)):
