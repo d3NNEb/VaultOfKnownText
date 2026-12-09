@@ -159,3 +159,24 @@
 .source-inline-card[hidden]{display:none}
 .source-inline-card .source-excerpt{margin:8px 0 0;white-space:pre-wrap;line-height:1.55}
 .source-inline-card .source-path{overflow-wrap:anywhere}
+
+/* Production startup experience and simplified dashboard. */
+[hidden]{display:none!important}
+.startup-screen{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 35%,#172b45 0%,#0d1421 58%,#090f19 100%)}
+.startup-card{width:min(440px,100%);display:flex;flex-direction:column;align-items:center;text-align:center;padding:42px 38px;border:1px solid #2a3d57;border-radius:18px;background:rgba(15,27,43,.94);box-shadow:0 24px 80px #0007}
+.startup-brand{display:flex;align-items:center;gap:12px;margin-bottom:42px;font-size:19px;font-weight:700;letter-spacing:-.4px}
+.startup-brand .brand-mark{width:43px;height:43px;font-size:24px}
+.startup-spinner{width:34px;height:34px;margin-bottom:25px;border:3px solid #344a66;border-top-color:#80b4ff;border-radius:50%;animation:startup-spin .85s linear infinite}
+@keyframes startup-spin{to{transform:rotate(360deg)}}
+.startup-card h1{margin:0 0 10px;font-size:21px;font-weight:650;letter-spacing:-.4px;color:#f0f5fc}
+.startup-card p{margin:0;color:#9eafc4;font-size:13px;line-height:1.65}
+.startup-error{width:100%;margin-top:18px;padding:12px 14px;border:1px solid #70434b;border-radius:8px;background:#2a1c27;color:#f0b7bd;font-size:12px;line-height:1.55;text-align:left;overflow-wrap:anywhere}
+.startup-card .primary-button{margin-top:20px;min-width:130px}
+.sidebar-footer{gap:11px}
+.sidebar-footer strong{font-size:11px}
+.sidebar-footer small{font-size:10px}
+.quick-start-panel{display:flex;flex-direction:column;justify-content:center}
+.quick-start-panel .panel-note{margin:12px 0 18px;max-width:390px;line-height:1.7}
+.quick-start-actions{display:flex;flex-wrap:wrap;gap:9px}
+.quick-start-actions button{margin:0}
+@media(max-width:760px){.startup-card{padding:34px 24px}.quick-start-actions{flex-direction:column}.quick-start-actions button{width:100%}}
