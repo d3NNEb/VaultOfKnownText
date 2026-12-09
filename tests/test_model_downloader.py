@@ -38,6 +38,18 @@ class FakeResponse:
         self.closed = True
 
 
+class InterruptedResponse(FakeResponse):
+    def __init__(self, first_chunk: bytes, *, headers: dict):
+        super().__init__(first_chunk, headers=headers)
+        self._first_read = True
+
+    def read(self, size=-1):
+        if self._first_read:
+            self._first_read = False
+            return super().read(size)
+        raise OSError("simulated connection reset")
+
+
 class ModelDownloaderTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -138,6 +150,34 @@ class ModelDownloaderTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), self.payload)
         self.assertEqual(self.last_request.get_header("Range"), "bytes=10-")
         self.assertEqual(self.last_request.get_header("If-range"), '"model-v1"')
+
+    def test_interrupted_download_keeps_partial_and_resumes_on_retry(self):
+        target = self.data_root / "models/llm/answer-model.gguf"
+        first_chunk = self.payload[:12]
+        interrupted = InterruptedResponse(
+            first_chunk,
+            headers={"Content-Length": str(len(self.payload)), "ETag": '"model-v1"'},
+        )
+        with self.assertRaisesRegex(ModelDownloadError, "partial data was kept"):
+            _download_one({**self.model, "target": target}, opener=self.response_opener(interrupted), progress=False)
+
+        part = target.with_name(target.name + ".part")
+        metadata = part.with_name(part.name + ".json")
+        self.assertEqual(part.read_bytes(), first_chunk)
+        self.assertTrue(metadata.is_file())
+
+        remaining = self.payload[len(first_chunk):]
+        resumed = FakeResponse(
+            remaining,
+            status=206,
+            headers={
+                "Content-Range": f"bytes {len(first_chunk)}-{len(self.payload) - 1}/{len(self.payload)}",
+                "Content-Length": str(len(remaining)),
+                "ETag": '"model-v1"',
+            },
+        )
+        _download_one({**self.model, "target": target}, opener=self.response_opener(resumed), progress=False)
+        self.assertEqual(target.read_bytes(), self.payload)
 
     def test_server_ignoring_range_restarts_from_full_response(self):
         target = self.data_root / "models/llm/answer-model.gguf"
