@@ -114,10 +114,48 @@ class LlamaCppRuntimeTests(unittest.TestCase):
         gpu_layer_index = cpu_command.index("--n-gpu-layers")
         self.assertEqual(cpu_command[gpu_layer_index + 1], "0")
 
+    def test_forced_cpu_mode_never_attempts_cuda(self):
+        cpu_executable = Path(self.temp.name) / "cpu" / "llama-server.exe"
+        cpu_executable.parent.mkdir()
+        cpu_executable.write_bytes(b"cpu")
+        supervisor = FakeSupervisor()
+        runtime = LlamaCppRuntime(
+            self.executable,
+            self.generation,
+            self.embedding,
+            cpu_executable=cpu_executable,
+            supervisor=supervisor,
+            backend_preference="cpu",
+        )
+        runtime.start()
+        self.assertEqual(runtime.selected_backend, "cpu")
+        self.assertEqual(len(supervisor.specs), 2)
+        self.assertTrue(all(spec.command[0] == str(cpu_executable) for spec in supervisor.specs))
+        for spec in supervisor.specs:
+            gpu_layer_index = spec.command.index("--n-gpu-layers")
+            self.assertEqual(spec.command[gpu_layer_index + 1], "0")
+
+    def test_cuda_only_preference_does_not_silently_fall_back(self):
+        cpu_executable = Path(self.temp.name) / "cpu" / "llama-server.exe"
+        cpu_executable.parent.mkdir()
+        cpu_executable.write_bytes(b"cpu")
+        supervisor = FailFirstSupervisor()
+        runtime = LlamaCppRuntime(
+            self.executable,
+            self.generation,
+            self.embedding,
+            cpu_executable=cpu_executable,
+            supervisor=supervisor,
+            backend_preference="cuda",
+        )
+        with self.assertRaisesRegex(LlamaCppRuntimeError, "any installed backend"):
+            runtime.start()
+        self.assertEqual(supervisor.attempts, 1)
+
     def test_missing_runtime_artifact_fails_before_spawning(self):
         missing = self.runtime.executable.with_name("missing.exe")
         runtime = LlamaCppRuntime(missing, self.generation, self.embedding, supervisor=self.supervisor)
-        with self.assertRaisesRegex(LlamaCppRuntimeError, "executable is missing"):
+        with self.assertRaisesRegex(LlamaCppRuntimeError, "No installed llama.cpp runtime"):
             runtime.start()
         self.assertEqual(self.supervisor.specs, [])
 
