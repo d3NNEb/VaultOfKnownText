@@ -11,7 +11,6 @@ from backend.core.paths import ensure_app_directories
 from backend.ingestion.service import (
     create_library,
     delete_document,
-    get_document,
     ingest_document,
 )
 
