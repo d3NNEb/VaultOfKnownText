@@ -18,7 +18,7 @@ def emit(message: dict) -> None:
 def handle(message: dict, engines: EngineManager) -> bool:
     message_type = message.get("type")
     if message_type == "ping":
-        emit({"type": "ready", "message": "Private local backend connected. Document ingestion and inference are planned for subsequent milestones."})
+        emit({"type": "ready", "message": "Private local backend connected. The llama.cpp provider adapter is available; its model servers are not started yet."})
     elif message_type == "initialize":
         paths = ensure_app_directories()
         initialize_database(paths["database"])
@@ -72,6 +72,7 @@ def main() -> int:
         for line in sys.stdin:
             if not line.strip():
                 continue
+            message = None
             try:
                 message = json.loads(line)
                 if not isinstance(message, dict):
@@ -79,7 +80,8 @@ def main() -> int:
                 if not handle(message, engines):
                     break
             except Exception as exc:
-                emit({"type": "error", "message": str(exc), "request_id": locals().get("message", {}).get("request_id") if isinstance(locals().get("message"), dict) else None})
+                request_id = message.get("request_id") if isinstance(message, dict) else None
+                emit({"type": "error", "message": str(exc), "request_id": request_id})
         return 0
     except Exception as exc:
         emit({"type": "error", "message": str(exc), "details": traceback.format_exc()})
