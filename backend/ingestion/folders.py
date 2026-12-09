@@ -1,0 +1,191 @@
+"""Watched-folder registration and incremental library synchronization."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from contextlib import nullcontext
+from typing import Any
+
+from backend.core.database import connect
+from backend.ingestion.embeddings import embed_document, get_embedding_status
+from backend.ingestion.extractors import SUPPORTED_EXTENSIONS
+from backend.ingestion.service import ingest_document
+
+
+def add_watched_folder(
+    database_path: Path,
+    library_id: int,
+    folder_path: str | Path,
+    *,
+    recursive: bool = True,
+) -> int:
+    """Register a local folder for one library and return its folder ID."""
+    path = Path(folder_path).expanduser().resolve(strict=True)
+    if not path.is_dir():
+        raise ValueError(f"Watched folder is not a directory: {path}")
+
+    with connect(database_path) as connection:
+        if connection.execute("SELECT 1 FROM libraries WHERE id = ?", (library_id,)).fetchone() is None:
+            raise ValueError(f"Library {library_id} does not exist.")
+
+        existing = connection.execute(
+            "SELECT id, library_id FROM folders WHERE path = ?", (str(path),)
+        ).fetchone()
+        if existing is not None:
+            if int(existing["library_id"]) != library_id:
+                raise ValueError("This folder is already assigned to a different library.")
+            connection.execute(
+                "UPDATE folders SET recursive = ?, enabled = 1 WHERE id = ?",
+                (int(recursive), int(existing["id"])),
+            )
+            return int(existing["id"])
+
+        cursor = connection.execute(
+            """
+            INSERT INTO folders(library_id, path, recursive, enabled)
+            VALUES (?, ?, ?, 1)
+            """,
+            (library_id, str(path), int(recursive)),
+        )
+        return int(cursor.lastrowid)
+
+
+def list_watched_folders(database_path: Path, library_id: int | None = None) -> list[dict[str, Any]]:
+    """List registered folders, optionally scoped to a library."""
+    with connect(database_path) as connection:
+        if library_id is None:
+            rows = connection.execute(
+                "SELECT id, library_id, path, recursive, enabled, created_at FROM folders ORDER BY id"
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT id, library_id, path, recursive, enabled, created_at
+                FROM folders WHERE library_id = ? ORDER BY id
+                """,
+                (library_id,),
+            ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def remove_watched_folder(database_path: Path, folder_id: int) -> bool:
+    """Stop watching a folder but retain its already-indexed documents."""
+    with connect(database_path) as connection:
+        cursor = connection.execute("DELETE FROM folders WHERE id = ?", (folder_id,))
+        return cursor.rowcount > 0
+
+
+def sync_folder(
+    database_path: Path,
+    folder_id: int,
+    engine: Any | None = None,
+    *,
+    engine_lock: Any | None = None,
+    batch_size: int = 32,
+) -> dict[str, Any]:
+    """Synchronize one registered folder with the library index.
+
+    A missing/unavailable root or incomplete directory traversal never triggers
+    deletion. Source files are read only. New/changed documents are ingested
+    transactionally; embeddings are generated when the local engine is ready.
+    """
+    with connect(database_path) as connection:
+        folder = connection.execute(
+            "SELECT id, library_id, path, recursive, enabled FROM folders WHERE id = ?",
+            (folder_id,),
+        ).fetchone()
+    if folder is None:
+        raise ValueError(f"Watched folder {folder_id} does not exist.")
+    if not folder["enabled"]:
+        raise ValueError(f"Watched folder {folder_id} is disabled.")
+
+    root = Path(str(folder["path"]))
+    if not root.exists() or not root.is_dir():
+        raise FileNotFoundError(f"Watched folder is unavailable; index was left unchanged: {root}")
+
+    discovered: list[Path] = []
+    scan_errors: list[dict[str, str]] = []
+
+    def on_walk_error(error: OSError) -> None:
+        scan_errors.append({"path": str(getattr(error, "filename", root)), "error": str(error)})
+
+    for current_root, directories, filenames in os.walk(root, topdown=True, onerror=on_walk_error, followlinks=False):
+        if not bool(folder["recursive"]):
+            directories[:] = []
+        else:
+            directories[:] = [name for name in directories if not (Path(current_root) / name).is_symlink()]
+        for filename in filenames:
+            candidate = Path(current_root) / filename
+            if candidate.suffix.lower() in SUPPORTED_EXTENSIONS and not candidate.is_symlink():
+                discovered.append(candidate.resolve())
+
+    discovered.sort(key=lambda item: str(item).casefold())
+    summary: dict[str, Any] = {
+        "folder_id": folder_id,
+        "library_id": int(folder["library_id"]),
+        "folder_path": str(root),
+        "discovered": len(discovered),
+        "indexed": 0,
+        "unchanged": 0,
+        "embedded": 0,
+        "deleted": 0,
+        "pending_embeddings": 0,
+        "errors": scan_errors,
+    }
+
+    engine_ready = False
+    if engine is not None:
+        try:
+            status = engine.status()
+            engine_ready = status.state == "ready" and "embeddings" in status.capabilities
+        except Exception as exc:
+            summary["errors"].append({"path": "<inference engine>", "error": str(exc)})
+
+    discovered_paths = {str(path) for path in discovered}
+    for path in discovered:
+        try:
+            result = ingest_document(database_path, int(folder["library_id"]), path)
+            with connect(database_path) as connection:
+                connection.execute(
+                    "UPDATE documents SET folder_id = ? WHERE id = ? AND library_id = ?",
+                    (folder_id, result.document_id, int(folder["library_id"])),
+                )
+            if result.status == "unchanged":
+                summary["unchanged"] += 1
+            else:
+                summary["indexed"] += 1
+
+            embedding_status = get_embedding_status(database_path, result.document_id)
+            if not embedding_status["complete"]:
+                if engine_ready:
+                    lock = engine_lock if engine_lock is not None else nullcontext()
+                    with lock:
+                        embed_document(
+                            database_path,
+                            result.document_id,
+                            engine,
+                            batch_size=batch_size,
+                        )
+                    summary["embedded"] += 1
+                else:
+                    summary["pending_embeddings"] += 1
+        except Exception as exc:
+            summary["errors"].append({"path": str(path), "error": str(exc)})
+
+    # If any part of the tree could not be enumerated, preserve all existing
+    # records. Otherwise files absent from a complete scan are true deletions.
+    if not scan_errors:
+        with connect(database_path) as connection:
+            tracked = connection.execute(
+                "SELECT id, path FROM documents WHERE folder_id = ?",
+                (folder_id,),
+            ).fetchall()
+            stale_ids = [
+                int(row["id"]) for row in tracked
+                if str(row["path"]) not in discovered_paths
+            ]
+            for document_id in stale_ids:
+                connection.execute("DELETE FROM documents WHERE id = ?", (document_id,))
+            summary["deleted"] = len(stale_ids)
+
+    return summary
