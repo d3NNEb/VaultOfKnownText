@@ -23,7 +23,7 @@ class FakeEmbeddingEngine:
         if self.fail:
             raise RuntimeError("simulated embedding outage")
         return [
-            [float(len(text)), float(index + 1), 0.5]
+            [float(len(text)), *[float(index + 1)] * (self.dimensions - 1)]
             for index, text in enumerate(texts)
         ]
 
