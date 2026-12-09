@@ -68,8 +68,8 @@ def ingest_document(
     library_id: int,
     source_path: str | Path,
     *,
-    max_words: int = 450,
-    overlap_words: int = 60,
+    max_words: int = 300,
+    overlap_words: int = 40,
 ) -> IngestionResult:
     """Ingest one file atomically; unchanged files are skipped.
 
