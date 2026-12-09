@@ -792,9 +792,16 @@ async function initialize() {
 }
 
 elements.librarySelect.addEventListener('change', async () => {
+  const previousLibraryId = selectedLibraryId;
   selectedLibraryId = Number(elements.librarySelect.value) || null;
   renderLibraries();
+  if (previousLibraryId !== selectedLibraryId) {
+    activeConversationId = null;
+    activeChatMessages = [];
+    renderChatMessages();
+  }
   if (!elements.documentsPage.hidden) await loadDocumentsWorkspace();
+  if (!elements.chatPage.hidden) await loadChatWorkspace();
 });
 elements.newLibrary.addEventListener('click', createLibrary);
 elements.libraryDialogForm.addEventListener('submit', submitLibraryDialog);
