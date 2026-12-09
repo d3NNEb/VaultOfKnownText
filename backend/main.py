@@ -7,7 +7,9 @@ import traceback
 
 from backend.core.database import connect, initialize_database
 from backend.answering.qa import answer_question
-from backend.answering.conversations import (\n    delete_conversation, get_conversation, list_conversations,\n)
+from backend.answering.conversations import (
+    delete_conversation, get_conversation, list_conversations,
+)
 from backend.core.engine_manager import EngineManager
 from backend.core.folder_watcher import FolderWatcher
 from backend.core.paths import ensure_app_directories
