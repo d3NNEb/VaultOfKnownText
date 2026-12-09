@@ -75,7 +75,7 @@ Start the backend and local inference engine, then register the folder for a lib
 {"type":"folder_add","library_id":1,"path":"C:\\Users\\YourUser\\Documents\\Research","recursive":true}
 ```
 
-Start background polling (default 30 seconds; minimum 5 seconds):
+Folder registration starts background polling automatically, and registered folders are monitored again when the backend restarts. To inspect the worker or explicitly configure its polling interval (default 30 seconds; minimum 5 seconds):
 
 ```json
 {"type":"folder_watch_start","interval_seconds":30}
@@ -84,4 +84,4 @@ Start background polling (default 30 seconds; minimum 5 seconds):
 
 The watcher scans enabled folders on each interval. It skips unchanged files, re-ingests changed files in place, creates embeddings when needed, and removes indexed records for files absent from a complete scan. It does not delete source files. If the root folder is unavailable or traversal reports errors, it does not purge existing indexed documents. Use `folder_sync` for a manual scan, `folder_list` to inspect registrations, `folder_remove` to stop monitoring while retaining indexed documents, and `folder_watch_stop` to stop polling.
 
-Folder synchronization is serialized, and inference operations share a lock so background embedding does not overlap chat or search embedding requests. Monitoring is a backend-process feature; it stops when the backend exits and must be started again on the next application run until startup integration is added.
+Folder synchronization is serialized, and inference operations share a lock so background embedding does not overlap chat or search embedding requests. Monitoring runs inside the backend process, stops when that process exits, and automatically resumes on the next backend startup when enabled folder registrations exist.
