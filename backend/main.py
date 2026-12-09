@@ -9,6 +9,7 @@ from backend.core.database import connect, initialize_database
 from backend.core.engine_manager import EngineManager
 from backend.core.paths import ensure_app_directories
 from backend.ingestion.embeddings import embed_document, get_embedding_status
+from backend.retrieval.hybrid import hybrid_search
 from backend.ingestion.service import (
     create_library,
     delete_document,
