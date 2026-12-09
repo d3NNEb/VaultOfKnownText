@@ -17,7 +17,7 @@ On Windows, the development launcher uses `py -3.12`. Set `VOKT_PYTHON` to an ex
 
 ## Current milestone
 
-M1 establishes the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. Document ingestion, embeddings, model inference, and folder watching are not yet implemented.
+M1 established the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. M2 now adds a provider-neutral inference contract, an explicit provider registry, a selectable engine manager, and the first llama.cpp HTTP adapter. The model server process supervisor, packaged runtime, and model artifacts are still pending.
 
 ## Tests
 
