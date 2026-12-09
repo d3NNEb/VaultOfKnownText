@@ -40,9 +40,29 @@ Pop-Location
 ```
 
 The backend prefers CUDA. If CUDA server startup fails, it stops the partial
-startup and retries using the CPU build with GPU offload set to zero. Actual
-GPU use and real model inference still require validation on the target
-Windows machine.
+startup and retries using the CPU build with GPU offload set to zero. Both
+server processes (generation and embeddings) use the same selected backend.
+
+For an explicit CPU-only validation run, set this environment variable before
+starting the app:
+
+```powershell
+$env:VOKT_INFERENCE_BACKEND = "cpu"
+npm run dev
+```
+
+The setting is inherited by the Python backend and forces both generation and
+embedding servers to use `runtime/cpu`; it does not change or delete model files,
+indexed documents, embeddings, or source documents. Remove the override in the
+same PowerShell session with:
+
+```powershell
+Remove-Item Env:VOKT_INFERENCE_BACKEND
+```
+
+The default `auto` mode continues to prefer CUDA and fall back to CPU. `cuda`
+can be used to require CUDA explicitly. Actual GPU use and real model inference
+still require validation on the target Windows machine.
 
 Do not place user models here. Model artifacts are installed under the
 per-user application data directory and are validated separately.
