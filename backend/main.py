@@ -238,7 +238,10 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
                     """
                     SELECT d.id, d.path, d.filename, d.extension, d.sha256,
                            d.size_bytes, d.modified_at, d.status, d.indexed_at,
-                           (SELECT COUNT(*) FROM chunks c WHERE c.document_id = d.id) AS chunk_count
+                           (SELECT COUNT(*) FROM chunks c WHERE c.document_id = d.id) AS chunk_count,
+                           (SELECT COUNT(*) FROM embeddings e
+                            JOIN chunks ec ON ec.id = e.chunk_id
+                            WHERE ec.document_id = d.id) AS embedded_count
                     FROM documents d
                     WHERE d.library_id = ?
                     ORDER BY d.filename COLLATE NOCASE
