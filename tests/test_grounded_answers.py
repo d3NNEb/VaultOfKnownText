@@ -98,6 +98,16 @@ class GroundedAnswerTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 0)
 
+    def test_conversation_id_rejects_surrounding_whitespace(self) -> None:
+        with self.assertRaisesRegex(ValueError, "surrounding whitespace"):
+            answer_question(
+                self.database,
+                self.library_id,
+                "When did it begin?",
+                self.engine,
+                conversation_id=" conversation-id ",
+            )
+
     def test_conversation_cannot_be_reused_across_libraries(self) -> None:
         first = answer_question(
             self.database, self.library_id, "When did it begin?", self.engine
