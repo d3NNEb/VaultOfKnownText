@@ -99,3 +99,24 @@
 .composer-footer .primary-button{margin:0}
 .visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-width:1100px){.chat-workspace{grid-template-columns:210px minmax(0,1fr)}.chat-messages{padding:16px}}
+
+
+/* Chat polish: show generation activity and increase chat typography by 4pt. */
+.chat-thinking{display:flex;align-items:center;gap:11px;align-self:flex-start;padding:5px 2px;color:#a9bdd8;font-size:calc(12px + 4pt);line-height:1.5}
+.thinking-spinner{width:19px;height:19px;flex:0 0 19px;border:2px solid #405674;border-top-color:#78adf5;border-radius:50%;animation:chat-spin .75s linear infinite}
+.thinking-label{letter-spacing:.1px}
+@keyframes chat-spin{to{transform:rotate(360deg)}}
+.chat-page .page-description{font-size:calc(13px + 4pt)}
+.chat-page .conversation-heading h2{font-size:calc(14px + 4pt)}
+.chat-page .conversation-title{font-size:calc(11px + 4pt)}
+.chat-page .conversation-meta{font-size:calc(9px + 4pt)}
+.chat-page .chat-empty h2{font-size:calc(18px + 4pt)}
+.chat-page .chat-empty p{font-size:calc(11px + 4pt)}
+.chat-page .message-role{font-size:calc(9px + 4pt)}
+.chat-page .message-content{font-size:calc(12px + 4pt)}
+.chat-page .source-details summary{font-size:calc(10px + 4pt)}
+.chat-page .source-title{font-size:calc(10px + 4pt)}
+.chat-page .source-location,.chat-page .source-path{font-size:calc(9px + 4pt)}
+.chat-page .source-excerpt{font-size:calc(10px + 4pt)}
+.chat-page .chat-composer textarea{font-size:calc(12px + 4pt)}
+.chat-page .composer-footer span{font-size:calc(9px + 4pt)}

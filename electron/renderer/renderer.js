@@ -438,6 +438,16 @@ function renderChatMessages() {
     if (sources) row.append(sources);
     elements.chatMessages.append(row);
   }
+  if (chatBusy) {
+    const thinking = createElement('div', 'chat-thinking');
+    thinking.setAttribute('role', 'status');
+    thinking.setAttribute('aria-label', 'AI is thinking');
+    const spinner = createElement('span', 'thinking-spinner');
+    spinner.setAttribute('aria-hidden', 'true');
+    thinking.append(spinner);
+    thinking.append(createElement('span', 'thinking-label', 'Thinking…'));
+    elements.chatMessages.append(thinking);
+  }
   elements.chatMessages.scrollTop = elements.chatMessages.scrollHeight;
 }
 
