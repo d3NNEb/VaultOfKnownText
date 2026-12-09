@@ -14,7 +14,7 @@ class LlamaCppRuntimeError(RuntimeError):
 
 
 class LlamaCppRuntime:
-    """Starts and stops the generation and embedding llama-server processes."""
+    """Starts generation and embedding servers, preferring CUDA with CPU fallback."""
 
     def __init__(
         self,
@@ -22,12 +22,14 @@ class LlamaCppRuntime:
         generation_model: Path,
         embedding_model: Path,
         *,
+        cpu_executable: Path | None = None,
         supervisor: ProcessSupervisor | None = None,
         startup_timeout_seconds: float = 300.0,
         context_size: int = 4096,
         gpu_layers: str = "all",
     ) -> None:
         self.executable = Path(executable)
+        self.cpu_executable = Path(cpu_executable) if cpu_executable is not None else None
         self.generation_model = Path(generation_model)
         self.embedding_model = Path(embedding_model)
         self.supervisor = supervisor or ProcessSupervisor()
@@ -40,16 +42,17 @@ class LlamaCppRuntime:
         self.gpu_layers = gpu_layers
         self.chat_url: str | None = None
         self.embedding_url: str | None = None
+        self.selected_backend: str | None = None
 
     @classmethod
     def from_application_layout(cls) -> "LlamaCppRuntime":
         # In development this resolves to the repository root; in the packaged
         # app it resolves to Electron's process.resourcesPath.
         resource_root = Path(__file__).resolve().parents[2]
-        runtime_dir = resource_root / "runtime"
-        if not runtime_dir.is_dir():
-            runtime_dir = resource_root / "resources" / "runtime"
+        if not (resource_root / "runtime").is_dir():
+            resource_root = resource_root / "resources"
 
+        runtime_dir = resource_root / "runtime"
         manifest_path = resource_root / "models" / "manifest.json"
         if not manifest_path.is_file():
             raise LlamaCppRuntimeError(f"Model manifest is missing: {manifest_path}")
@@ -61,7 +64,9 @@ class LlamaCppRuntime:
             generation_relative = Path(generation_entry["artifact"])
             embedding_relative = Path(embedding_entry["artifact"])
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise LlamaCppRuntimeError("The model manifest does not define valid generation and embedding artifacts.") from exc
+            raise LlamaCppRuntimeError(
+                "The model manifest does not define valid generation and embedding artifacts."
+            ) from exc
 
         if generation_relative.is_absolute() or embedding_relative.is_absolute():
             raise LlamaCppRuntimeError("Model manifest artifact paths must be relative.")
@@ -70,7 +75,9 @@ class LlamaCppRuntime:
         embedding_location = (data_root / embedding_relative).resolve()
         data_root_resolved = data_root.resolve()
         if not generation_model.is_relative_to(data_root_resolved) or not embedding_location.is_relative_to(data_root_resolved):
-            raise LlamaCppRuntimeError("Model manifest artifact paths must remain inside the application data directory.")
+            raise LlamaCppRuntimeError(
+                "Model manifest artifact paths must remain inside the application data directory."
+            )
         if embedding_location.is_dir():
             candidates = sorted(embedding_location.glob("*.gguf"))
             if len(candidates) > 1:
@@ -82,9 +89,10 @@ class LlamaCppRuntime:
             embedding_model = embedding_location
 
         return cls(
-            runtime_dir / "llama-server.exe",
+            runtime_dir / "cuda" / "llama-server.exe",
             generation_model,
             embedding_model,
+            cpu_executable=runtime_dir / "cpu" / "llama-server.exe",
         )
 
     @staticmethod
@@ -93,34 +101,19 @@ class LlamaCppRuntime:
             listener.bind(("127.0.0.1", 0))
             return int(listener.getsockname()[1])
 
-    def start(self) -> tuple[str, str]:
-        if self.supervisor.running_names:
-            raise LlamaCppRuntimeError("The llama.cpp runtime is already running.")
-        # Clear exited child records so a crashed runtime can be started again.
-        if self.supervisor.status():
-            self.supervisor.stop()
-        for label, path in (
-            ("llama-server executable", self.executable),
-            ("generation model", self.generation_model),
-            ("embedding model", self.embedding_model),
-        ):
-            if not path.is_file():
-                raise LlamaCppRuntimeError(f"Required {label} is missing: {path}")
-
+    def _server_specs(self, executable: Path, gpu_layers: str) -> list[ServerSpec]:
         chat_port = self._free_loopback_port()
         embedding_port = self._free_loopback_port()
         while embedding_port == chat_port:
             embedding_port = self._free_loopback_port()
 
-        common = [
-            str(self.executable),
-        ]
+        common = [str(executable)]
         chat_command = common + [
             "--model", str(self.generation_model),
             "--host", "127.0.0.1",
             "--port", str(chat_port),
             "--ctx-size", str(self.context_size),
-            "--n-gpu-layers", self.gpu_layers,
+            "--n-gpu-layers", gpu_layers,
             "--no-ui",
         ]
         embedding_command = common + [
@@ -128,31 +121,69 @@ class LlamaCppRuntime:
             "--host", "127.0.0.1",
             "--port", str(embedding_port),
             "--embedding",
-            "--n-gpu-layers", self.gpu_layers,
+            "--n-gpu-layers", gpu_layers,
             "--no-ui",
         ]
-        specs = [
+        return [
             ServerSpec(
                 name="generation",
                 command=tuple(chat_command),
                 health_url=f"http://127.0.0.1:{chat_port}/health",
                 startup_timeout_seconds=self.startup_timeout_seconds,
+                cwd=str(executable.parent),
             ),
             ServerSpec(
                 name="embeddings",
                 command=tuple(embedding_command),
                 health_url=f"http://127.0.0.1:{embedding_port}/health",
                 startup_timeout_seconds=self.startup_timeout_seconds,
+                cwd=str(executable.parent),
             ),
         ]
-        try:
-            self.supervisor.start(specs)
-        except ProcessSupervisorError as exc:
-            raise LlamaCppRuntimeError(str(exc)) from exc
 
-        self.chat_url = f"http://127.0.0.1:{chat_port}"
-        self.embedding_url = f"http://127.0.0.1:{embedding_port}"
-        return self.chat_url, self.embedding_url
+    def start(self) -> tuple[str, str]:
+        if self.supervisor.running_names:
+            raise LlamaCppRuntimeError("The llama.cpp runtime is already running.")
+        # Clear exited child records so a crashed runtime can be started again.
+        if self.supervisor.status():
+            self.supervisor.stop()
+
+        for label, path in (
+            ("generation model", self.generation_model),
+            ("embedding model", self.embedding_model),
+        ):
+            if not path.is_file():
+                raise LlamaCppRuntimeError(f"Required {label} is missing: {path}")
+
+        candidates: list[tuple[str, Path, str]] = []
+        if self.executable.is_file():
+            candidates.append(("cuda", self.executable, self.gpu_layers))
+        if self.cpu_executable is not None and self.cpu_executable.is_file():
+            candidates.append(("cpu", self.cpu_executable, "0"))
+        if not candidates:
+            raise LlamaCppRuntimeError(
+                f"llama-server executable is missing: {self.executable}"
+                + (f" (CPU fallback also missing: {self.cpu_executable})" if self.cpu_executable else "")
+            )
+
+        failures: list[str] = []
+        for backend, executable, gpu_layers in candidates:
+            specs = self._server_specs(executable, gpu_layers)
+            try:
+                self.supervisor.start(specs)
+            except ProcessSupervisorError as exc:
+                failures.append(f"{backend}: {exc}")
+                self.supervisor.stop()
+                continue
+
+            self.chat_url = specs[0].health_url.removesuffix("/health")
+            self.embedding_url = specs[1].health_url.removesuffix("/health")
+            self.selected_backend = backend
+            return self.chat_url, self.embedding_url
+
+        raise LlamaCppRuntimeError(
+            "Could not start llama.cpp using any installed backend. " + " | ".join(failures)
+        )
 
     def status(self) -> dict[str, dict[str, object]]:
         return self.supervisor.status()
@@ -161,3 +192,4 @@ class LlamaCppRuntime:
         self.supervisor.stop()
         self.chat_url = None
         self.embedding_url = None
+        self.selected_backend = None
