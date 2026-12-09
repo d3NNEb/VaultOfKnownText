@@ -6,6 +6,9 @@ Add local text generation and semantic embeddings without introducing a cloud de
 
 ## Runtime architecture
 
+- Keep retrieval and answer-generation code dependent on the provider-neutral `InferenceEngine` interface, not llama.cpp-specific code.
+- Select one registered provider through `EngineManager`. The registry is explicit; it does not dynamically import arbitrary modules. A future provider can be added by implementing the interface and registering a factory.
+- The first and only currently registered provider is `llama_cpp`.
 - Use the official `llama.cpp` runtime as a separately supervised child process.
 - Bind every inference server explicitly to `127.0.0.1`; never bind to `0.0.0.0`.
 - Use the OpenAI-compatible `/v1/chat/completions` endpoint for generation and `/v1/embeddings` for vector generation.
