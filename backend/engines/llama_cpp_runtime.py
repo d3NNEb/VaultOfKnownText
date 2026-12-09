@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import socket
 
@@ -27,6 +28,7 @@ class LlamaCppRuntime:
         startup_timeout_seconds: float = 300.0,
         context_size: int = 4096,
         gpu_layers: str = "all",
+        backend_preference: str = "auto",
     ) -> None:
         self.executable = Path(executable)
         self.cpu_executable = Path(cpu_executable) if cpu_executable is not None else None
@@ -37,9 +39,12 @@ class LlamaCppRuntime:
             raise ValueError("Startup timeout and context size must be greater than zero.")
         if not (gpu_layers in {"all", "auto"} or gpu_layers.isdigit()):
             raise ValueError("GPU layers must be 'all', 'auto', or a non-negative integer.")
+        if backend_preference not in {"auto", "cuda", "cpu"}:
+            raise ValueError("Backend preference must be 'auto', 'cuda', or 'cpu'.")
         self.startup_timeout_seconds = startup_timeout_seconds
         self.context_size = context_size
         self.gpu_layers = gpu_layers
+        self.backend_preference = backend_preference
         self.chat_url: str | None = None
         self.embedding_url: str | None = None
         self.selected_backend: str | None = None
@@ -88,11 +93,18 @@ class LlamaCppRuntime:
         else:
             embedding_model = embedding_location
 
+        preference = os.environ.get("VOKT_INFERENCE_BACKEND", "auto").strip().lower()
+        if preference not in {"auto", "cuda", "cpu"}:
+            raise LlamaCppRuntimeError(
+                "VOKT_INFERENCE_BACKEND must be 'auto', 'cuda', or 'cpu'."
+            )
+
         return cls(
             runtime_dir / "cuda" / "llama-server.exe",
             generation_model,
             embedding_model,
             cpu_executable=runtime_dir / "cpu" / "llama-server.exe",
+            backend_preference=preference,
         )
 
     @staticmethod
@@ -156,14 +168,14 @@ class LlamaCppRuntime:
                 raise LlamaCppRuntimeError(f"Required {label} is missing: {path}")
 
         candidates: list[tuple[str, Path, str]] = []
-        if self.executable.is_file():
+        if self.backend_preference in {"auto", "cuda"} and self.executable.is_file():
             candidates.append(("cuda", self.executable, self.gpu_layers))
-        if self.cpu_executable is not None and self.cpu_executable.is_file():
+        if self.backend_preference in {"auto", "cpu"} and self.cpu_executable is not None and self.cpu_executable.is_file():
             candidates.append(("cpu", self.cpu_executable, "0"))
         if not candidates:
             raise LlamaCppRuntimeError(
-                f"llama-server executable is missing: {self.executable}"
-                + (f" (CPU fallback also missing: {self.cpu_executable})" if self.cpu_executable else "")
+                f"No installed llama.cpp runtime matches backend preference '{self.backend_preference}'. "
+                f"CUDA executable: {self.executable}; CPU executable: {self.cpu_executable}"
             )
 
         failures: list[str] = []
