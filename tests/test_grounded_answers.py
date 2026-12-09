@@ -48,7 +48,7 @@ class GroundedAnswerTests(unittest.TestCase):
 
     def test_answer_is_generated_with_source_context_and_persisted(self) -> None:
         result = answer_question(
-            self.database, self.library_id, "When did the project begin?", self.engine
+            self.database, self.library_id, "When did it begin?", self.engine
         )
         self.assertIn("2024", result.answer)
         self.assertFalse(result.abstained)
