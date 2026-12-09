@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from contextlib import nullcontext
 from typing import Any
@@ -125,9 +126,7 @@ def register_folder_inventory(database_path: Path, folder_id: int) -> int:
                 (
                     int(folder["library_id"]), folder_id, str(path), path.name,
                     path.suffix.lower(), stat.st_size,
-                    __import__("datetime").datetime.fromtimestamp(
-                        stat.st_mtime, __import__("datetime").timezone.utc
-                    ).isoformat(),
+                    datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
                 ),
             )
     return len(discovered)
@@ -215,7 +214,11 @@ def _sync_folder(
             result = ingest_document(database_path, int(folder["library_id"]), path)
             with connect(database_path) as connection:
                 connection.execute(
-                    "UPDATE documents SET folder_id = ? WHERE id = ? AND library_id = ?",
+                    """
+                    UPDATE documents
+                    SET folder_id = ?, status = 'indexed', error_message = NULL
+                    WHERE id = ? AND library_id = ?
+                    """,
                     (folder_id, result.document_id, int(folder["library_id"])),
                 )
             if result.status == "unchanged":
