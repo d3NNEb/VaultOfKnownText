@@ -2,18 +2,35 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 SCHEMA_VERSION = 1
 
 
-def connect(database_path: Path) -> sqlite3.Connection:
+@contextmanager
+def connect(database_path: Path) -> Iterator[sqlite3.Connection]:
+    """Open a SQLite connection and always close it when the with-block exits.
+
+    sqlite3.Connection.__exit__ commits or rolls back, but does not close the
+    connection. This wrapper provides both transaction handling and guaranteed
+    cleanup, which is especially important on Windows where open DB handles
+    prevent temporary directories and database files from being deleted.
+    """
     connection = sqlite3.connect(database_path, timeout=30)
     connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    connection.execute("PRAGMA journal_mode = WAL")
-    connection.execute("PRAGMA synchronous = NORMAL")
-    return connection
+    try:
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA synchronous = NORMAL")
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def initialize_database(database_path: Path) -> None:
