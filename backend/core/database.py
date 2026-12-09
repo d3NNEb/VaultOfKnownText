@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 @contextmanager
@@ -111,6 +111,7 @@ def initialize_database(database_path: Path) -> None:
 
             CREATE TABLE IF NOT EXISTS conversations (
                 id TEXT PRIMARY KEY,
+                library_id INTEGER REFERENCES libraries(id) ON DELETE CASCADE,
                 title TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -148,3 +149,18 @@ def initialize_database(database_path: Path) -> None:
             connection.execute("INSERT INTO schema_info(version) VALUES (?)", (SCHEMA_VERSION,))
         elif current["version"] > SCHEMA_VERSION:
             raise RuntimeError("Database schema is newer than this application supports.")
+
+        conversation_columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(conversations)"
+            ).fetchall()
+        }
+        if "library_id" not in conversation_columns:
+            connection.execute(
+                "ALTER TABLE conversations ADD COLUMN library_id "
+                "INTEGER REFERENCES libraries(id) ON DELETE CASCADE"
+            )
+        connection.execute(
+            "UPDATE schema_info SET version = ?",
+            (SCHEMA_VERSION,),
+        )
