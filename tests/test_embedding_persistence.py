@@ -90,6 +90,49 @@ class EmbeddingPersistenceTests(unittest.TestCase):
             self.assertEqual(len(row["vector"]), 3 * 4)
             self.assertEqual(len(struct.unpack("<3f", row["vector"])), 3)
 
+    def test_oversized_chunks_are_rechunked_with_model_tokenizer(self) -> None:
+        class TokenizingEngine(FakeEmbeddingEngine):
+            def count_tokens(self, text: str) -> int:
+                return len(text.split())
+
+        # Force an eight-word initial chunk, then apply a five-token budget.
+        source = self.root / "long-document.txt"
+        source.write_text("one two three four five six seven eight nine ten eleven twelve", encoding="utf-8")
+        ingested = ingest_document(
+            self.database_path,
+            self.library_id,
+            source,
+            max_words=12,
+            overlap_words=2,
+        )
+        engine = TokenizingEngine()
+        result = embed_document(
+            self.database_path,
+            ingested.document_id,
+            engine,
+            batch_size=2,
+            max_tokens=5,
+            overlap_words=1,
+        )
+        self.assertGreater(result.embedded_chunks, ingested.chunk_count)
+        self.assertEqual(result.embedded_chunks, get_embedding_status(
+            self.database_path, ingested.document_id
+        )["chunk_count"])
+        with connect(self.database_path) as connection:
+            rows = connection.execute(
+                "SELECT text FROM chunks WHERE document_id = ? ORDER BY chunk_index",
+                (ingested.document_id,),
+            ).fetchall()
+            embedded = connection.execute(
+                """
+                SELECT COUNT(*) AS count FROM embeddings e
+                JOIN chunks c ON c.id = e.chunk_id WHERE c.document_id = ?
+                """,
+                (ingested.document_id,),
+            ).fetchone()["count"]
+        self.assertTrue(all(len(row["text"].split()) <= 5 for row in rows))
+        self.assertEqual(embedded, len(rows))
+
     def test_embedding_status_reports_complete_coverage(self) -> None:
         embed_document(self.database_path, self.ingested.document_id, FakeEmbeddingEngine())
         status = get_embedding_status(self.database_path, self.ingested.document_id)
