@@ -30,15 +30,29 @@
       {
         "from": "backend",
         "to": "backend",
-        "filter": ["**/*", "!**/__pycache__/**", "!**/.pytest_cache/**"]
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/.pytest_cache/**"
+        ]
       },
       {
         "from": "models/manifest.json",
         "to": "models/manifest.json"
+      },
+      {
+        "from": "runtime",
+        "to": "runtime",
+        "filter": [
+          "**/*",
+          "!**/README.md"
+        ]
       }
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "nsis": {
