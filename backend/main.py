@@ -7,6 +7,7 @@ import traceback
 
 from backend.core.database import connect, initialize_database
 from backend.answering.qa import answer_question
+from backend.answering.conversations import get_conversation, list_conversations
 from backend.core.engine_manager import EngineManager
 from backend.core.folder_watcher import FolderWatcher
 from backend.core.paths import ensure_app_directories
@@ -20,7 +21,9 @@ from backend.ingestion.folders import (
 )
 from backend.ingestion.service import (
     create_library,
+    delete_library,
     delete_document,
+    rename_library,
     ingest_document,
 )
 
@@ -54,6 +57,54 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
                 ).fetchall()
             ]
         emit({"type": "library_list", "libraries": libraries})
+    elif message_type == "library_rename":
+        library_id = message.get("library_id")
+        name = message.get("name")
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("library_rename requires an integer library_id.")
+        if not isinstance(name, str):
+            raise ValueError("library_rename requires a name string.")
+        paths = ensure_app_directories()
+        renamed = rename_library(paths["database"], library_id, name)
+        emit({"type": "library_renamed", "library_id": library_id, "renamed": renamed, "name": name.strip()})
+    elif message_type == "library_delete":
+        library_id = message.get("library_id")
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("library_delete requires an integer library_id.")
+        paths = ensure_app_directories()
+        deleted = delete_library(paths["database"], library_id)
+        emit({
+            "type": "library_deleted",
+            "library_id": library_id,
+            "deleted": deleted,
+            "indexed_documents_deleted": deleted,
+            "conversations_deleted": deleted,
+            "source_files_modified": False,
+        })
+    elif message_type == "conversation_list":
+        library_id = message.get("library_id")
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("conversation_list requires an integer library_id.")
+        paths = ensure_app_directories()
+        emit({
+            "type": "conversation_list",
+            "library_id": library_id,
+            "conversations": list_conversations(paths["database"], library_id),
+        })
+    elif message_type == "conversation_get":
+        library_id = message.get("library_id")
+        conversation_id = message.get("conversation_id")
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("conversation_get requires an integer library_id.")
+        if not isinstance(conversation_id, str) or not conversation_id.strip():
+            raise ValueError("conversation_get requires a non-empty conversation_id.")
+        paths = ensure_app_directories()
+        conversation = get_conversation(paths["database"], library_id, conversation_id)
+        emit({
+            "type": "conversation",
+            "library_id": library_id,
+            "conversation": conversation,
+        })
     elif message_type == "folder_add":
         library_id = message.get("library_id")
         folder_path = message.get("path")
