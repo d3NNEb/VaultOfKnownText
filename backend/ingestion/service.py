@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
-import sqlite3
 
 from backend.core.database import connect
 from backend.ingestion.chunking import chunk_blocks
