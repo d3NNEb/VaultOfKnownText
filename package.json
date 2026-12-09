@@ -42,11 +42,7 @@
       },
       {
         "from": "runtime",
-        "to": "runtime",
-        "filter": [
-          "**/*",
-          "!**/README.md"
-        ]
+        "to": "runtime"
       }
     ],
     "win": {
