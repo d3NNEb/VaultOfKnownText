@@ -1,0 +1,88 @@
+"""Tests for the provider abstraction and llama.cpp API adapter."""
+from __future__ import annotations
+
+import unittest
+from unittest.mock import patch
+
+from backend.core.engine_manager import EngineManager
+from backend.engines.base import EngineError, EngineStatus, InferenceEngine
+from backend.engines.llama_cpp import LlamaCppEngine
+from backend.engines.registry import EngineRegistry
+
+
+class DummyEngine(InferenceEngine):
+    provider_id = "dummy"
+
+    def status(self):
+        return EngineStatus(self.provider_id, "ready")
+
+    def chat(self, messages, *, temperature=0.2, max_tokens=1024):
+        return "dummy response"
+
+    def embed(self, texts):
+        return [[1.0, 0.0] for _ in texts]
+
+
+class EngineTests(unittest.TestCase):
+    def test_registry_creates_default_provider(self):
+        engine = EngineRegistry().create("llama_cpp")
+        self.assertIsInstance(engine, LlamaCppEngine)
+
+    def test_registry_rejects_unknown_provider(self):
+        with self.assertRaisesRegex(ValueError, "Unknown inference provider"):
+            EngineRegistry().create("not-installed")
+
+    def test_registry_can_register_future_provider(self):
+        registry = EngineRegistry()
+        registry.register("dummy", lambda config: DummyEngine())
+        self.assertIsInstance(registry.create("dummy"), DummyEngine)
+        self.assertIn("dummy", registry.available_providers())
+
+    def test_manager_can_switch_provider_without_changing_callers(self):
+        registry = EngineRegistry()
+        registry.register("dummy", lambda config: DummyEngine())
+        manager = EngineManager(registry=registry)
+        manager.select_provider("dummy")
+        self.assertEqual(manager.engine.chat([{"role": "user", "content": "hi"}]), "dummy response")
+        self.assertEqual(manager.provider_id, "dummy")
+
+    def test_provider_rejects_non_loopback_endpoint(self):
+        with self.assertRaisesRegex(ValueError, "loopback only"):
+            LlamaCppEngine(chat_url="http://192.168.1.20:8080")
+
+    def test_chat_response_is_extracted(self):
+        engine = LlamaCppEngine()
+        with patch.object(engine, "_request", return_value={
+            "choices": [{"message": {"content": "The answer."}}]
+        }) as request:
+            answer = engine.chat([{"role": "user", "content": "Question?"}])
+        self.assertEqual(answer, "The answer.")
+        self.assertEqual(request.call_args.args[1], "/v1/chat/completions")
+
+    def test_embedding_vectors_are_returned_in_input_order(self):
+        engine = LlamaCppEngine()
+        with patch.object(engine, "_request", return_value={"data": [
+            {"index": 1, "embedding": [0.0, 1.0]},
+            {"index": 0, "embedding": [1.0, 0.0]},
+        ]}):
+            vectors = engine.embed(["first", "second"])
+        self.assertEqual(vectors, [[1.0, 0.0], [0.0, 1.0]])
+
+    def test_embedding_rejects_non_finite_values(self):
+        engine = LlamaCppEngine()
+        with patch.object(engine, "_request", return_value={
+            "data": [{"index": 0, "embedding": [float("nan")]}]
+        }):
+            with self.assertRaises(EngineError):
+                engine.embed(["text"])
+
+    def test_status_reports_partial_capabilities(self):
+        engine = LlamaCppEngine()
+        with patch.object(engine, "_healthy", side_effect=[True, False]):
+            status = engine.status()
+        self.assertEqual(status.state, "partial")
+        self.assertEqual(status.capabilities, ("chat",))
+
+
+if __name__ == "__main__":
+    unittest.main()
