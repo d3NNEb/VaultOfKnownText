@@ -222,8 +222,8 @@ def answer_question(
         )
         for source in cited_sources:
             connection.execute(
-                "INSERT INTO message_sources(message_id, chunk_id, relevance) VALUES (?, ?, ?)",
-                (assistant_message_id, source.chunk_id, source.score),
+                "INSERT INTO message_sources(message_id, chunk_id, relevance, source_id) VALUES (?, ?, ?, ?)",
+                (assistant_message_id, source.chunk_id, source.score, source.source_id),
             )
         connection.execute(
             "UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?",
