@@ -12,7 +12,7 @@ function backendPaths() {
   if (app.isPackaged) {
     const python = process.platform === 'win32' ? 'python.exe' : 'python';
     return {
-      command: path.join(process.resourcesPath, 'runtime', python),
+      command: path.join(process.resourcesPath, 'runtime', 'python', python),
       args: ['-m', 'backend.main'],
       cwd: process.resourcesPath
     };
