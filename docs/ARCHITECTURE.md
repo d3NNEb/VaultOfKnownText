@@ -6,7 +6,8 @@
 - Renderer is sandboxed and communicates only through the preload bridge.
 - Python backend communicates with Electron through newline-delimited JSON on stdin/stdout.
 - Backend owns SQLite, extraction, indexing, retrieval, folder monitoring, and inference orchestration.
-- llama.cpp will run as a separately supervised local process when inference is introduced.
+- The backend depends on a provider-neutral `InferenceEngine` contract. A registry selects exactly one provider for the application session; llama.cpp is the first implementation. Future engines implement the same contract and are selected through configuration, without changing retrieval or UI code.
+- The selected llama.cpp provider communicates with its local OpenAI-compatible chat and embeddings endpoints. The generation and embedding models may use separate llama.cpp server instances, but both are managed as one provider/runtime family.
 
 ## Data flow
 
