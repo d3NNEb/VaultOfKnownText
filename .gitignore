@@ -44,3 +44,6 @@ Thumbs.db
 # Staged private Python runtime (build output)
 runtime/python/
 .cache/python-runtime/
+
+# Staged model weights for offline installer
+resources/models/
