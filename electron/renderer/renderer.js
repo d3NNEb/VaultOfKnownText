@@ -60,6 +60,7 @@ let selectedLibraryId = null;
 let backendReady = false;
 let engineReady = false;
 let startupInProgress = false;
+let documentsLoadInProgress = false;
 let toastTimer;
 let libraryDialogMode = null;
 let libraryDialogLibraryId = null;
@@ -676,7 +677,7 @@ function createElement(tag, className, text) {
 function renderDocuments(documents) {
   elements.documentsList.replaceChildren();
   if (!documents.length) {
-    elements.documentsList.append(createElement('p', 'empty-state', 'No indexed documents yet. Add files or watch a folder to get started.'));
+    elements.documentsList.append(createElement('p', 'empty-state', 'No documents discovered yet. Add files or watch a folder to get started.'));
     return;
   }
   for (const documentInfo of documents) {
@@ -686,13 +687,26 @@ function renderDocuments(documents) {
     main.append(createElement('span', 'document-path', documentInfo.path));
     const chunks = Number(documentInfo.chunk_count) || 0;
     const embedded = Number(documentInfo.embedded_count) || 0;
-    const indexed = createElement('div', 'document-meta', chunks + ' chunks · ' + formatBytes(documentInfo.size_bytes));
+    const indexed = createElement('div', 'document-meta',
+      chunks > 0 ? chunks + ' chunks · ' + formatBytes(documentInfo.size_bytes) : formatBytes(documentInfo.size_bytes));
     const embedding = createElement('div', 'document-meta');
-    const pill = createElement('span', 'status-pill ' + (chunks > 0 && embedded === chunks ? 'complete' : 'pending'),
-      chunks > 0 && embedded === chunks ? 'Embeddings ready' : embedded + '/' + chunks + ' embedded');
+    let statusText;
+    let statusClass = 'pending';
+    if (documentInfo.status === 'queued') statusText = 'Queued';
+    else if (documentInfo.status === 'processing') statusText = 'Processing';
+    else if (documentInfo.status === 'error') {
+      statusText = 'Failed';
+      statusClass = 'failed';
+    } else if (chunks > 0 && embedded === chunks) {
+      statusText = 'Embeddings ready';
+      statusClass = 'complete';
+    } else if (chunks > 0) statusText = embedded + '/' + chunks + ' embedded';
+    else statusText = 'Waiting to index';
+    const pill = createElement('span', 'status-pill ' + statusClass, statusText);
+    if (documentInfo.error_message) pill.title = documentInfo.error_message;
     embedding.append(pill);
     const actions = createElement('div', 'row-actions');
-    if (chunks > 0 && embedded !== chunks && engineReady) {
+    if (chunks > 0 && embedded !== chunks && engineReady && documentInfo.status === 'indexed') {
       const embed = createElement('button', 'small-button', 'Generate embeddings');
       embed.type = 'button';
       embed.addEventListener('click', () => embedDocument(documentInfo.id, embed));
@@ -707,23 +721,27 @@ function renderDocuments(documents) {
   }
 }
 
-function renderFolders(folders) {
+function renderFolders(folders, syncStatus = {}) {
   elements.foldersList.replaceChildren();
   if (!folders.length) {
     elements.foldersList.append(createElement('p', 'empty-state', 'No watched folders. Add a folder to automatically discover supported documents.'));
     return;
   }
+  const queued = Array.isArray(syncStatus.queued_folder_ids) ? syncStatus.queued_folder_ids : [];
   for (const folder of folders) {
     const row = createElement('div', 'folder-row');
     const main = createElement('div', 'folder-main');
     main.append(createElement('span', 'folder-path', folder.path));
     const details = createElement('div', 'folder-details');
     details.append(createElement('span', '', folder.recursive ? 'Including subfolders' : 'Top-level files only'));
-    details.append(createElement('span', '', folder.enabled ? 'Watching' : 'Disabled'));
+    const active = syncStatus.active_folder_id === folder.id;
+    const isQueued = queued.includes(folder.id);
+    details.append(createElement('span', '', active ? 'Processing documents' : (isQueued ? 'Queued for processing' : (folder.enabled ? 'Watching' : 'Disabled'))));
     main.append(details);
     const actions = createElement('div', 'row-actions');
-    const sync = createElement('button', 'small-button', 'Sync now');
+    const sync = createElement('button', 'small-button', active ? 'Processing…' : (isQueued ? 'Queued' : 'Sync now'));
     sync.type = 'button';
+    sync.disabled = active || isQueued;
     sync.addEventListener('click', () => syncFolder(folder.id, sync));
     const remove = createElement('button', 'small-button danger', 'Stop watching');
     remove.type = 'button';
@@ -735,25 +753,62 @@ function renderFolders(folders) {
 }
 
 async function loadDocumentsWorkspace() {
+  if (documentsLoadInProgress) return;
   if (!backendReady || !selectedLibraryId) {
     renderDocuments([]);
     renderFolders([]);
     return;
   }
-  elements.documentsList.replaceChildren(createElement('p', 'empty-state', 'Loading indexed documents…'));
-  elements.foldersList.replaceChildren(createElement('p', 'empty-state', 'Loading watched folders…'));
+  documentsLoadInProgress = true;
+  if (!elements.documentsList.childElementCount) {
+    elements.documentsList.append(createElement('p', 'empty-state', 'Loading document inventory…'));
+  }
+  if (!elements.foldersList.childElementCount) {
+    elements.foldersList.append(createElement('p', 'empty-state', 'Loading watched folders…'));
+  }
+  const requestedLibraryId = selectedLibraryId;
   try {
-    const [documents, folders] = await Promise.all([
-      sendRequest('document_list', { library_id: selectedLibraryId }, 'document_list'),
-      sendRequest('folder_list', { library_id: selectedLibraryId }, 'folder_list')
+    const [documents, folders, syncStatus] = await Promise.all([
+      sendRequest('document_list', { library_id: requestedLibraryId }, 'document_list'),
+      sendRequest('folder_list', { library_id: requestedLibraryId }, 'folder_list'),
+      sendRequest('folder_sync_status', {}, 'folder_sync_status')
     ]);
-    if (documents.library_id !== selectedLibraryId) return;
+    if (documents.library_id !== selectedLibraryId || requestedLibraryId !== selectedLibraryId) return;
     renderDocuments(Array.isArray(documents.documents) ? documents.documents : []);
-    renderFolders(Array.isArray(folders.folders) ? folders.folders : []);
+    renderFolders(Array.isArray(folders.folders) ? folders.folders : [], syncStatus);
   } catch (error) {
     showToast(error.message, true);
-    renderDocuments([]);
-    renderFolders([]);
+  } finally {
+    documentsLoadInProgress = false;
+  }
+}
+
+async function addFolder() {
+  if (!selectedLibraryId) return;
+  try {
+    const path = await window.vault.pickFolder();
+    if (!path) return;
+    const result = await sendRequest('folder_add', {
+      library_id: selectedLibraryId, path, recursive: true
+    }, 'folder_added', 30000);
+    await loadDocumentsWorkspace();
+    showToast('Folder added. ' + (result.discovered || 0) + ' supported file(s) queued for one-at-a-time indexing.');
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function syncFolder(folderId, button) {
+  button.disabled = true;
+  button.textContent = 'Queuing…';
+  try {
+    await sendRequest('folder_sync', { folder_id: folderId }, 'folder_sync_queued', 30000);
+    await loadDocumentsWorkspace();
+    showToast('Folder sync queued. Documents will be processed one at a time.');
+  } catch (error) {
+    showToast(error.message, true);
+    button.disabled = false;
+    button.textContent = 'Sync now';
   }
 }
 
@@ -964,3 +1019,9 @@ elements.renameLibrary.addEventListener('click', renameCurrentLibrary);
 elements.deleteLibrary.addEventListener('click', deleteCurrentLibrary);
 
 initialize();
+
+setInterval(() => {
+  if (!elements.documentsPage.hidden && backendReady && selectedLibraryId) {
+    loadDocumentsWorkspace();
+  }
+}, 2500);
