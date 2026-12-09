@@ -101,6 +101,9 @@ class LlamaCppRuntime:
     def start(self) -> tuple[str, str]:
         if self.supervisor.running_names:
             raise LlamaCppRuntimeError("The llama.cpp runtime is already running.")
+        # Clear exited child records so a crashed runtime can be started again.
+        if self.supervisor.status():
+            self.supervisor.stop()
         for label, path in (
             ("llama-server executable", self.executable),
             ("generation model", self.generation_model),
