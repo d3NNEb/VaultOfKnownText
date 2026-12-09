@@ -31,6 +31,13 @@ class EngineManager:
         self.config = config or {}
         self._engine = candidate
 
+    def start(self) -> None:
+        self.engine.start()
+
+    def stop(self) -> None:
+        if self._engine is not None:
+            self._engine.stop()
+
     def close(self) -> None:
         if self._engine is not None:
             self._engine.close()
