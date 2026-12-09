@@ -1,0 +1,51 @@
+{
+  "name": "vaultofknowntext",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline-first Windows document knowledge assistant",
+  "main": "electron/main/main.js",
+  "scripts": {
+    "dev": "electron .",
+    "start": "electron .",
+    "build": "electron-builder --win nsis --x64",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "electron": "39.8.10",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.colnatsoft.vaultofknowntext",
+    "productName": "VaultOfKnownText",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "backend",
+        "to": "backend",
+        "filter": ["**/*", "!**/__pycache__/**", "!**/.pytest_cache/**"]
+      },
+      {
+        "from": "models/manifest.json",
+        "to": "models/manifest.json"
+      }
+    ],
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}
