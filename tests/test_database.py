@@ -23,7 +23,7 @@ class DatabaseTests(unittest.TestCase):
             version = connection.execute(
                 "SELECT version FROM schema_info"
             ).fetchone()["version"]
-            self.assertEqual(version, 2)
+            self.assertEqual(version, 3)
 
     def test_schema_v1_migrates_conversations_to_library_scoping(self) -> None:
         legacy_path = Path(self.temp_dir.name) / "legacy.db"
@@ -38,6 +38,12 @@ class DatabaseTests(unittest.TestCase):
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
             INSERT INTO libraries(name) VALUES ('Legacy library');
+            CREATE TABLE message_sources (
+                message_id TEXT NOT NULL,
+                chunk_id INTEGER NOT NULL,
+                relevance REAL,
+                PRIMARY KEY(message_id, chunk_id)
+            );
             CREATE TABLE conversations (
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
@@ -62,6 +68,12 @@ class DatabaseTests(unittest.TestCase):
             }
             self.assertEqual(version, 2)
             self.assertIn("library_id", columns)
+            message_source_columns = {
+                row["name"] for row in migrated.execute(
+                    "PRAGMA table_info(message_sources)"
+                ).fetchall()
+            }
+            self.assertIn("source_id", message_source_columns)
             legacy = migrated.execute(
                 "SELECT library_id FROM conversations WHERE id = ?",
                 ("legacy-conversation",),
