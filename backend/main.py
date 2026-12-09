@@ -19,7 +19,6 @@ from backend.ingestion.folders import (
     add_watched_folder,
     list_watched_folders,
     remove_watched_folder,
-    sync_folder,
     register_folder_inventory,
 )
 from backend.ingestion.service import (
@@ -164,7 +163,6 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         folder_id = message.get("folder_id")
         if not isinstance(folder_id, int) or isinstance(folder_id, bool):
             raise ValueError("folder_sync requires an integer folder_id.")
-        paths = ensure_app_directories()
         status = watcher.request_sync(folder_id)
         emit({
             "type": "folder_sync_queued",
