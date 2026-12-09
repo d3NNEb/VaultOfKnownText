@@ -50,18 +50,23 @@ class FolderWatcher:
                             "SELECT id FROM folders WHERE enabled = 1 ORDER BY id"
                         ).fetchall()
                     ]
-                results = [
-                    sync_folder(
-                        self.database_path,
-                        folder_id,
-                        self.engines.engine,
-                        engine_lock=self.engine_lock,
-                    )
-                    for folder_id in folder_ids
-                ]
+                results = []
+                errors = []
+                for folder_id in folder_ids:
+                    try:
+                        results.append(
+                            sync_folder(
+                                self.database_path,
+                                folder_id,
+                                self.engines.engine,
+                                engine_lock=self.engine_lock,
+                            )
+                        )
+                    except Exception as exc:
+                        errors.append(f"Folder {folder_id}: {exc}")
                 with self._guard:
                     self._last_runs = results[-20:]
-                    self._last_error = None
+                    self._last_error = "; ".join(errors) if errors else None
             except Exception as exc:
                 with self._guard:
                     self._last_error = str(exc)
