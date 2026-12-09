@@ -89,9 +89,9 @@ Register a folder with a library. Registration immediately performs a scan; subf
 {"type":"folder_add","library_id":1,"path":"C:\\Users\\YourUser\\Documents\\Research","recursive":true}
 ```
 
-The response reports discovered, indexed, unchanged, embedded, pending-embedding, deleted, and error counts. Files are never moved or modified. If the local inference engine is ready, new or changed files are embedded during synchronization; otherwise they remain indexed with embeddings pending until a later sync while the engine is ready.
+The response reports discovered, indexed, unchanged, embedded, pending-embedding, deleted, and error counts, and starts background monitoring automatically. Registered folders are also monitored automatically when the backend next starts. Files are never moved or modified. If the local inference engine is ready, new or changed files are embedded during synchronization; otherwise they remain indexed with embeddings pending until a later sync while the engine is ready.
 
-Start periodic monitoring (default interval: 30 seconds; allowed range: 5–3600 seconds):
+Monitoring starts automatically after folder registration and when the backend starts with registered folders. You can also start or adjust the polling interval explicitly (default: 30 seconds; allowed range: 5–3600 seconds):
 
 ```json
 {"type":"folder_watch_start","interval_seconds":30}
