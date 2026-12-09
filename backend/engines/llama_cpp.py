@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from backend.engines.base import EngineError, EngineStatus, InferenceEngine
+from backend.engines.llama_cpp_runtime import LlamaCppRuntime
 
 
 class LlamaCppEngine(InferenceEngine):
@@ -18,9 +19,11 @@ class LlamaCppEngine(InferenceEngine):
         chat_url: str = "http://127.0.0.1:8080",
         embedding_url: str = "http://127.0.0.1:8081",
         timeout_seconds: float = 10.0,
+        runtime: LlamaCppRuntime | None = None,
     ) -> None:
         self.chat_url = self._validate_local_url(chat_url)
         self.embedding_url = self._validate_local_url(embedding_url)
+        self.runtime = runtime
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be greater than zero.")
         self.timeout_seconds = timeout_seconds
@@ -35,6 +38,20 @@ class LlamaCppEngine(InferenceEngine):
         if parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
             raise ValueError("Inference endpoint must be a base URL without a path or query.")
         return value.rstrip("/")
+
+    def start(self) -> None:
+        if self.runtime is None:
+            raise EngineError("No managed llama.cpp runtime is configured.")
+        chat_url, embedding_url = self.runtime.start()
+        self.chat_url = self._validate_local_url(chat_url)
+        self.embedding_url = self._validate_local_url(embedding_url)
+
+    def stop(self) -> None:
+        if self.runtime is not None:
+            self.runtime.stop()
+
+    def close(self) -> None:
+        self.stop()
 
     def _request(self, base_url: str, path: str, payload: dict | None = None) -> dict:
         data = None if payload is None else json.dumps(payload).encode("utf-8")
