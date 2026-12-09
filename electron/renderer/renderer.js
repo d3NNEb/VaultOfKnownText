@@ -30,7 +30,14 @@ const elements = {
   addFolder: document.getElementById('add-folder'),
   renameLibrary: document.getElementById('rename-library'),
   deleteLibrary: document.getElementById('delete-library'),
-  toast: document.getElementById('toast')
+  toast: document.getElementById('toast'),
+  libraryDialog: document.getElementById('library-dialog'),
+  libraryDialogForm: document.getElementById('library-dialog-form'),
+  libraryDialogTitle: document.getElementById('library-dialog-title'),
+  libraryDialogDescription: document.getElementById('library-dialog-description'),
+  libraryNameInput: document.getElementById('library-name-input'),
+  libraryDialogSave: document.getElementById('library-dialog-save'),
+  libraryDialogCancel: document.getElementById('library-dialog-cancel')
 };
 
 const pendingRequests = new Map();
@@ -39,6 +46,8 @@ let selectedLibraryId = null;
 let backendReady = false;
 let engineReady = false;
 let toastTimer;
+let libraryDialogMode = null;
+let libraryDialogLibraryId = null;
 
 function showToast(message, isError = false) {
   elements.toast.textContent = message;
@@ -221,32 +230,68 @@ async function refreshWorkspace() {
   if (!elements.documentsPage.hidden) await loadDocumentsWorkspace();
 }
 
-async function createLibrary() {
-  const name = window.prompt('Enter a name for your new library:');
-  if (name === null) return;
-  if (!name.trim()) return showToast('Please enter a library name.', true);
+function openLibraryDialog(mode, library = null) {
+  libraryDialogMode = mode;
+  libraryDialogLibraryId = library ? library.id : null;
+  const isRename = mode === 'rename';
+  elements.libraryDialogTitle.textContent = isRename ? 'Rename library' : 'Create a library';
+  elements.libraryDialogDescription.textContent = isRename
+    ? 'Choose a new name for this library.'
+    : 'Give your new library a name.';
+  elements.libraryDialogSave.textContent = isRename ? 'Save changes' : 'Create library';
+  elements.libraryNameInput.value = isRename ? library.name : '';
+  elements.libraryDialog.hidden = false;
+  elements.libraryNameInput.focus();
+  elements.libraryNameInput.select();
+}
+
+function closeLibraryDialog() {
+  elements.libraryDialog.hidden = true;
+  libraryDialogMode = null;
+  libraryDialogLibraryId = null;
+}
+
+async function submitLibraryDialog(event) {
+  event.preventDefault();
+  const name = elements.libraryNameInput.value.trim();
+  if (!name) {
+    showToast('Please enter a library name.', true);
+    elements.libraryNameInput.focus();
+    return;
+  }
+  elements.libraryDialogSave.disabled = true;
   try {
-    await sendRequest('library_create', { name: name.trim() }, 'library_created');
+    if (libraryDialogMode === 'rename') {
+      const result = await sendRequest('library_rename', {
+        library_id: libraryDialogLibraryId, name
+      }, 'library_renamed');
+      if (!result.renamed) {
+        showToast('The library could not be renamed.', true);
+        return;
+      }
+      await loadLibraries();
+      showToast('Library renamed.');
+    } else if (libraryDialogMode === 'create') {
+      await sendRequest('library_create', { name }, 'library_created');
+      await loadLibraries();
+      showToast('Library created.');
+    }
+    closeLibraryDialog();
   } catch (error) {
     showToast(error.message, true);
+  } finally {
+    elements.libraryDialogSave.disabled = false;
   }
+}
+
+async function createLibrary() {
+  openLibraryDialog('create');
 }
 
 async function renameCurrentLibrary() {
   const library = libraries.find(item => item.id === selectedLibraryId);
   if (!library) return;
-  const name = window.prompt('Rename this library:', library.name);
-  if (name === null) return;
-  if (!name.trim()) return showToast('Please enter a library name.', true);
-  try {
-    const result = await sendRequest('library_rename', {
-      library_id: selectedLibraryId, name: name.trim()
-    }, 'library_renamed');
-    if (result.renamed) showToast('Library renamed.');
-    await loadLibraries();
-  } catch (error) {
-    showToast(error.message, true);
-  }
+  openLibraryDialog('rename', library);
 }
 
 async function deleteCurrentLibrary() {
@@ -514,6 +559,14 @@ elements.librarySelect.addEventListener('change', async () => {
   if (!elements.documentsPage.hidden) await loadDocumentsWorkspace();
 });
 elements.newLibrary.addEventListener('click', createLibrary);
+elements.libraryDialogForm.addEventListener('submit', submitLibraryDialog);
+elements.libraryDialogCancel.addEventListener('click', closeLibraryDialog);
+elements.libraryDialog.addEventListener('click', event => {
+  if (event.target === elements.libraryDialog) closeLibraryDialog();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !elements.libraryDialog.hidden) closeLibraryDialog();
+});
 elements.refresh.addEventListener('click', refreshWorkspace);
 elements.engineStart.addEventListener('click', startEngine);
 elements.navOverview.addEventListener('click', () => showPage('overview'));
