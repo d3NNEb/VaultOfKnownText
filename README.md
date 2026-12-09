@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop knowledge assistant. Index local documents, ask questions across the collection, and receive answers grounded in cited source passages.
 
-**Status:** Early development. The desktop/backend foundation, SQLite database, provider abstraction, supervised llama.cpp CUDA/CPU runtime, pinned runtime acquisition, and resumable SHA-256-verified model downloader are in place. Local model chat and embedding inference have been validated on the development machine. Read-only text extractors, metadata-aware chunking, SHA-256 change detection, transactional SQLite ingestion, FTS5 indexing, batched local embedding persistence, and hybrid keyword/semantic retrieval with source-location results are implemented for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. Embeddings are stored as little-endian float32 vectors with dimension metadata. Grounded local answer generation with citation validation and persisted conversation/source records is implemented through the backend JSONL API. Folder monitoring and desktop UI integration are still in progress.
+**Status:** Early development. The desktop/backend foundation, SQLite database, provider abstraction, supervised llama.cpp CUDA/CPU runtime, pinned runtime acquisition, and resumable SHA-256-verified model downloader are in place. Local model chat and embedding inference have been validated on the development machine. Read-only text extractors, metadata-aware chunking, SHA-256 change detection, transactional SQLite ingestion, FTS5 indexing, batched local embedding persistence, and hybrid keyword/semantic retrieval with source-location results are implemented for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. Embeddings are stored as little-endian float32 vectors with dimension metadata. Grounded local answer generation with citation validation and persisted conversation/source records is implemented through the backend JSONL API. Registered folders can now be scanned recursively, incrementally synchronized, re-indexed when files change, cleaned up when files are deleted, and monitored by a local polling worker; newly indexed documents are embedded automatically whenever the local inference engine is ready. Desktop UI integration is still in progress.
 
 ## Product goals
 
@@ -27,7 +27,7 @@ An offline-first Windows desktop knowledge assistant. Index local documents, ask
 - Batched local embedding generation and transactional float32 vector persistence
 - Hybrid retrieval combining FTS5 keyword ranking and vector cosine similarity with reciprocal-rank fusion
 - Grounded local Q&A using retrieved passages, source-marker validation, abstention on uncited answers, and persisted conversations/citations
-- Watchdog-based folder monitoring
+- Local polling-based folder monitoring with incremental indexing and automatic embedding
 
 ## Development prerequisites
 
@@ -79,3 +79,24 @@ The initial electron-builder configuration is a development starting point. A se
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Watched folders (backend API)
+
+Register a folder with a library. Registration immediately performs a scan; subfolders are included by default:
+
+```json
+{"type":"folder_add","library_id":1,"path":"C:\\Users\\YourUser\\Documents\\Research","recursive":true}
+```
+
+The response reports discovered, indexed, unchanged, embedded, pending-embedding, deleted, and error counts. Files are never moved or modified. If the local inference engine is ready, new or changed files are embedded during synchronization; otherwise they remain indexed with embeddings pending until a later sync while the engine is ready.
+
+Start periodic monitoring (default interval: 30 seconds; allowed range: 5–3600 seconds):
+
+```json
+{"type":"folder_watch_start","interval_seconds":30}
+{"type":"folder_watch_status"}
+{"type":"folder_watch_stop"}
+```
+
+Other folder commands are `folder_list`, `folder_sync`, and `folder_remove`. Removing a watch retains the documents already indexed from that folder. A complete scan removes index entries for files that have been deleted from disk. If the watched root is unavailable or directory traversal reports errors, the sync preserves existing index entries rather than treating inaccessible files as deleted.
