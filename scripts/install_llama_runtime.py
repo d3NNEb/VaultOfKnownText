@@ -99,7 +99,7 @@ def safe_extract(archive: Path, destination: Path) -> None:
                     part in {"", ".", ".."}
                     or ":" in part
                     or part.endswith((" ", "."))
-                    or re.match(r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?$", part, re.IGNORECASE)
+                    or re.match(r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$", part, re.IGNORECASE)
                     for part in relative.parts
                 )
                 or (mode and (mode & 0o170000) == 0o120000)
