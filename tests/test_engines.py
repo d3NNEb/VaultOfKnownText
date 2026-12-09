@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import unittest
+from io import BytesIO
+from urllib.error import HTTPError
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -75,6 +77,22 @@ class EngineTests(unittest.TestCase):
                 "empty assistant content.*finish_reason='length'.*reasoning content was present",
             ):
                 engine.chat([{"role": "user", "content": "Question?"}])
+
+    def test_http_error_includes_llama_cpp_response_body(self):
+        engine = LlamaCppEngine()
+        error = HTTPError(
+            "http://127.0.0.1:8081/v1/embeddings",
+            500,
+            "Internal Server Error",
+            {},
+            BytesIO(b'{"error":"input exceeds context length"}'),
+        )
+        with patch("backend.engines.llama_cpp.urlopen", side_effect=error):
+            with self.assertRaisesRegex(
+                EngineError,
+                "HTTP 500 Internal Server Error.*input exceeds context length",
+            ):
+                engine._request(engine.embedding_url, "/v1/embeddings", {"input": ["text"]})
 
     def test_embedding_vectors_are_returned_in_input_order(self):
         engine = LlamaCppEngine()
