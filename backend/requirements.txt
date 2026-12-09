@@ -1,4 +1,6 @@
 # Pinned document extraction dependencies (Python 3.12).
+# fontTools enables pypdf to decode embedded CFF Type 1 font encodings.
+fonttools==4.69.1
 pypdf==7.3.1
 python-docx==1.2.0
 striprtf==0.0.35
