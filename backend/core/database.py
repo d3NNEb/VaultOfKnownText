@@ -107,7 +107,7 @@ def initialize_database(database_path: Path) -> None:
             );
             CREATE TABLE IF NOT EXISTS message_sources (
                 message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-                chunk_id INTEGER NOT NULL REFERENCES chunks(id) ON DELETE RESTRICT,
+                chunk_id INTEGER NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
                 relevance REAL,
                 PRIMARY KEY(message_id, chunk_id)
             );
