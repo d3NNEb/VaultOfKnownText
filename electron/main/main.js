@@ -106,7 +106,7 @@ app.whenReady().then(() => {
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Add documents to your library',
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Supported documents', extensions: ['txt', 'md', 'html', 'htm', 'epub', 'pdf', 'docx', 'rtf'] }]
+      filters: [{ name: 'Supported documents', extensions: ['txt', 'md', 'markdown', 'html', 'htm', 'epub', 'pdf', 'docx', 'rtf'] }]
     });
     return result.canceled ? [] : result.filePaths;
   });
