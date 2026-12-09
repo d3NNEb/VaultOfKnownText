@@ -119,12 +119,6 @@ function handleBackendEvent(event) {
   if (event.type === 'engine_status' || event.type === 'engine_started' || event.type === 'engine_stopped') {
     updateEngine(event);
   }
-  if (event.type === 'library_created') {
-    showToast('Library created.');
-    loadLibraries();
-  }
-  if (event.type === 'library_renamed' && event.renamed) loadLibraries();
-  if (event.type === 'library_deleted' && event.deleted) loadLibraries();
 }
 
 function updateEngine(event) {
