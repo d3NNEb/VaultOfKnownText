@@ -6,6 +6,7 @@ import sys
 import traceback
 
 from backend.core.database import connect, initialize_database
+from backend.answering.qa import answer_question
 from backend.core.engine_manager import EngineManager
 from backend.core.paths import ensure_app_directories
 from backend.ingestion.embeddings import embed_document, get_embedding_status
@@ -157,6 +158,35 @@ def handle(message: dict, engines: EngineManager) -> bool:
             "result_count": len(results),
             "results": [result.to_dict() for result in results],
         })
+    elif message_type == "library_ask":
+        library_id = message.get("library_id")
+        question = message.get("question")
+        conversation_id = message.get("conversation_id")
+        limit = message.get("limit", 6)
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("library_ask requires an integer library_id.")
+        if not isinstance(question, str) or not question.strip():
+            raise ValueError("library_ask requires a non-empty question string.")
+        if conversation_id is not None and not isinstance(conversation_id, str):
+            raise ValueError("conversation_id must be a string when provided.")
+        if not isinstance(limit, int) or isinstance(limit, bool):
+            raise ValueError("library_ask limit must be an integer.")
+        paths = ensure_app_directories()
+        result = answer_question(
+            paths["database"],
+            library_id,
+            question,
+            engines.engine,
+            conversation_id=conversation_id,
+            limit=limit,
+        )
+        payload = result.to_dict()
+        payload.update({
+            "type": "library_answer",
+            "request_id": message.get("request_id"),
+            "library_id": library_id,
+        })
+        emit(payload)
     elif message_type == "engine_status":
         status = engines.engine.status()
         emit({
