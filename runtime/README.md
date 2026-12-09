@@ -12,9 +12,12 @@ From the repository root, run:
 py -3.12 scripts/install_llama_runtime.py
 ```
 
-The script reads `runtime/lock.json`, downloads the pinned CUDA 12.4,
-matching CUDA runtime DLL, and CPU fallback archives, verifies each archive's
-SHA-256 before extraction, rejects unsafe ZIP paths/symlinks, and stages:
+The script reads `runtime/lock.json`, downloads the pinned CUDA 12.4 backend,
+matching CUDA runtime DLL, and CPU server archives, verifies each archive's
+SHA-256 before extraction, rejects unsafe ZIP paths/symlinks, and stages the
+CPU server distribution as the base for both backends. The CUDA backend DLL
+and CUDA runtime DLLs are overlaid into a separate copy of that base, matching
+the upstream release packaging layout. It stages:
 
 - `runtime/cuda/llama-server.exe` plus its adjacent runtime files and CUDA DLLs
 - `runtime/cpu/llama-server.exe` plus its adjacent runtime files
