@@ -121,7 +121,15 @@ class GroundedAnswerTests(unittest.TestCase):
             conversation_id=first.conversation_id,
         )
         self.assertEqual(second.conversation_id, first.conversation_id)
-        self.assertTrue(any(\n            item["role"] == "user" and "When did the project begin?" in item["content"]\n            for item in self.engine.chat_messages\n        ))\n        self.assertTrue(any(\n            item["role"] == "assistant" and "The project began in 2024." in item["content"]\n            for item in self.engine.chat_messages\n        ))\n        with connect(self.database) as connection:
+        self.assertTrue(any(
+            item["role"] == "user" and "When did the project begin?" in item["content"]
+            for item in self.engine.chat_messages
+        ))
+        self.assertTrue(any(
+            item["role"] == "assistant" and "The project began in 2024." in item["content"]
+            for item in self.engine.chat_messages
+        ))
+        with connect(self.database) as connection:
             count = connection.execute(
                 "SELECT COUNT(*) FROM messages WHERE conversation_id = ?",
                 (first.conversation_id,),
