@@ -59,8 +59,8 @@ class ConversationAndLibraryTests(unittest.TestCase):
                 ("message-2", "conversation-1", "assistant", "It states a verifiable fact. [S1]"),
             )
             connection.execute(
-                "INSERT INTO message_sources(message_id, chunk_id, relevance) VALUES (?, ?, ?)",
-                ("message-2", chunk_id, 0.75),
+                "INSERT INTO message_sources(message_id, chunk_id, relevance, source_id) VALUES (?, ?, ?, ?)",
+                ("message-2", chunk_id, 0.75, "S1"),
             )
 
         listed = list_conversations(self.database, self.library_id)
@@ -71,6 +71,7 @@ class ConversationAndLibraryTests(unittest.TestCase):
         self.assertIsNotNone(loaded)
         self.assertEqual(len(loaded["messages"]), 2)
         self.assertEqual(loaded["messages"][1]["sources"][0]["filename"], "reference.txt")
+        self.assertEqual(loaded["messages"][1]["sources"][0]["source_id"], "S1")
         self.assertIn("verifiable fact", loaded["messages"][1]["sources"][0]["excerpt"])
         self.assertIsNone(get_conversation(self.database, self.library_id + 999, "conversation-1"))
 
