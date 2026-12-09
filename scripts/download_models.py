@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -242,7 +243,7 @@ def _download_one(
                         next_report = received + 32 * 1024 * 1024
                 output.flush()
                 os.fsync(output.fileno())
-        except (OSError, URLError, TimeoutError) as exc:
+        except (OSError, URLError, TimeoutError, http.client.HTTPException) as exc:
             raise ModelDownloadError(
                 f"Connection interrupted for {model['id']}; partial data was kept for resuming: {exc}"
             ) from exc
