@@ -392,6 +392,7 @@ function renderConversationList(conversations) {
     return;
   }
   for (const conversation of conversations) {
+    const row = createElement('div', 'conversation-row');
     const button = createElement('button', 'conversation-item' +
       (conversation.id === activeConversationId ? ' active' : ''));
     button.type = 'button';
@@ -399,7 +400,14 @@ function renderConversationList(conversations) {
     button.append(createElement('span', 'conversation-meta',
       (Number(conversation.message_count) || 0) + ' messages'));
     button.addEventListener('click', () => openConversation(conversation.id));
-    elements.conversationList.append(button);
+
+    const remove = createElement('button', 'conversation-delete-button', '×');
+    remove.type = 'button';
+    remove.title = 'Delete conversation';
+    remove.setAttribute('aria-label', 'Delete conversation: ' + (conversation.title || 'New conversation'));
+    remove.addEventListener('click', () => deleteConversation(conversation));
+    row.append(button, remove);
+    elements.conversationList.append(row);
   }
 }
 
@@ -466,6 +474,37 @@ async function loadChatWorkspace() {
     }, 'conversation_list');
     if (response.library_id !== selectedLibraryId) return;
     renderConversationList(Array.isArray(response.conversations) ? response.conversations : []);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function deleteConversation(conversation) {
+  const confirmed = await showConfirmDialog({
+    title: 'Delete this conversation?',
+    message: 'Permanently delete "' + (conversation.title || 'New conversation') +
+      '" and its messages? Your indexed documents, embeddings, and original files will not be changed.',
+    confirmText: 'Delete conversation',
+    danger: true
+  });
+  if (!confirmed) return;
+  try {
+    const result = await sendRequest('conversation_delete', {
+      library_id: selectedLibraryId,
+      conversation_id: conversation.id
+    }, 'conversation_deleted');
+    if (!result.deleted) {
+      showToast('That conversation could not be found.', true);
+      await loadChatWorkspace();
+      return;
+    }
+    if (activeConversationId === conversation.id) {
+      activeConversationId = null;
+      activeChatMessages = [];
+      renderChatMessages();
+    }
+    await loadChatWorkspace();
+    showToast('Conversation deleted.');
   } catch (error) {
     showToast(error.message, true);
   }

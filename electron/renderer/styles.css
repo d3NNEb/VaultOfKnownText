@@ -120,3 +120,26 @@
 .chat-page .source-excerpt{font-size:calc(10px + 4pt)}
 .chat-page .chat-composer textarea{font-size:calc(12px + 4pt)}
 .chat-page .composer-footer span{font-size:calc(9px + 4pt)}
+
+
+/* Chat typography: settle at 2pt above the original chat sizing. */
+.chat-page .page-description{font-size:calc(13px + 2pt)}
+.chat-page .conversation-heading h2{font-size:calc(14px + 2pt)}
+.chat-page .conversation-title{font-size:calc(11px + 2pt)}
+.chat-page .conversation-meta{font-size:calc(9px + 2pt)}
+.chat-page .chat-empty h2{font-size:calc(18px + 2pt)}
+.chat-page .chat-empty p{font-size:calc(11px + 2pt)}
+.chat-page .message-role{font-size:calc(9px + 2pt)}
+.chat-page .message-content{font-size:calc(12px + 2pt)}
+.chat-page .source-details summary{font-size:calc(10px + 2pt)}
+.chat-page .source-title{font-size:calc(10px + 2pt)}
+.chat-page .source-location,.chat-page .source-path{font-size:calc(9px + 2pt)}
+.chat-page .source-excerpt{font-size:calc(10px + 2pt)}
+.chat-page .chat-composer textarea{font-size:calc(12px + 2pt)}
+.chat-page .composer-footer span{font-size:calc(9px + 2pt)}
+.chat-thinking{font-size:calc(12px + 2pt)}
+.conversation-row{display:flex;align-items:stretch;gap:5px;min-width:0}
+.conversation-row .conversation-item{flex:1;min-width:0}
+.conversation-delete-button{flex:0 0 30px;align-self:stretch;border:1px solid transparent;border-radius:7px;background:transparent;color:#8496ad;font:inherit;font-size:19px;line-height:1;cursor:pointer;opacity:.65}
+.conversation-delete-button:hover{border-color:#75434b;background:#321f2a;color:#ffadb5;opacity:1}
+.conversation-delete-button:focus-visible{outline:2px solid #5793e8;outline-offset:2px}

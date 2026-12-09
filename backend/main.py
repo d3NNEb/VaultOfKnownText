@@ -7,7 +7,7 @@ import traceback
 
 from backend.core.database import connect, initialize_database
 from backend.answering.qa import answer_question
-from backend.answering.conversations import get_conversation, list_conversations
+from backend.answering.conversations import (\n    delete_conversation, get_conversation, list_conversations,\n)
 from backend.core.engine_manager import EngineManager
 from backend.core.folder_watcher import FolderWatcher
 from backend.core.paths import ensure_app_directories
@@ -90,6 +90,22 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
             "type": "conversation_list",
             "library_id": library_id,
             "conversations": list_conversations(paths["database"], library_id),
+        })
+    elif message_type == "conversation_delete":
+        library_id = message.get("library_id")
+        conversation_id = message.get("conversation_id")
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("conversation_delete requires an integer library_id.")
+        if not isinstance(conversation_id, str) or not conversation_id.strip():
+            raise ValueError("conversation_delete requires a non-empty conversation_id.")
+        paths = ensure_app_directories()
+        deleted = delete_conversation(paths["database"], library_id, conversation_id)
+        emit({
+            "type": "conversation_deleted",
+            "request_id": message.get("request_id"),
+            "library_id": library_id,
+            "conversation_id": conversation_id,
+            "deleted": deleted,
         })
     elif message_type == "conversation_get":
         library_id = message.get("library_id")

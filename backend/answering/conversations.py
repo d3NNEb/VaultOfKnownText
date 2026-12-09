@@ -70,3 +70,14 @@ def get_conversation(
             })
 
     return {**dict(conversation), "messages": result_messages}
+
+
+
+def delete_conversation(database_path: Path, library_id: int, conversation_id: str) -> bool:
+    """Delete one conversation belonging to the specified library."""
+    with connect(database_path) as connection:
+        cursor = connection.execute(
+            "DELETE FROM conversations WHERE id = ? AND library_id = ?",
+            (conversation_id, library_id),
+        )
+        return cursor.rowcount > 0
