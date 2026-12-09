@@ -48,9 +48,9 @@ class SearchResult:
 
 
 def _fts_query_terms(query: str) -> str:
-    terms = re.findall(r"[^\\W_]+", query, flags=re.UNICODE)
+    terms = re.findall(r"[^\W_]+", query, flags=re.UNICODE)
     unique_terms = list(dict.fromkeys(term for term in terms if term.strip()))[:32]
-    return " OR ".join(f'"{term.replace(chr(34), chr(34) * 2)}"' for term in unique_terms)
+    return " OR ".join(f'"{term}"' for term in unique_terms)
 
 
 def _cosine_similarity(left: list[float], right: list[float]) -> float:
