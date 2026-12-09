@@ -8,7 +8,8 @@
     "dev": "electron .",
     "start": "electron .",
     "build": "electron-builder --win nsis --x64",
-    "test": "node --test"
+    "test": "node --test",
+    "test:backend": "py -3.12 -m unittest discover -s tests -v"
   },
   "devDependencies": {
     "electron": "39.8.10",
