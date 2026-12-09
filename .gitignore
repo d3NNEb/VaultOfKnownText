@@ -40,3 +40,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Staged private Python runtime (build output)
+runtime/python/
+.cache/python-runtime/
