@@ -411,26 +411,68 @@ function renderConversationList(conversations) {
   }
 }
 
-function renderChatSources(sources) {
-  if (!Array.isArray(sources) || !sources.length) return null;
-  const details = createElement('details', 'source-details');
-  details.append(createElement('summary', '', 'Sources (' + sources.length + ')'));
-  const list = createElement('div', 'source-list');
-  for (const source of sources) {
-    const card = createElement('article', 'source-card');
-    card.append(createElement('strong', 'source-title', source.filename || 'Source document'));
-    const location = [
-      source.heading,
-      source.page_number != null ? 'Page ' + source.page_number : null,
-      source.chapter
-    ].filter(Boolean).join(' · ');
-    if (location) card.append(createElement('span', 'source-location', location));
-    if (source.path) card.append(createElement('span', 'source-path', source.path));
-    if (source.excerpt) card.append(createElement('p', 'source-excerpt', source.excerpt));
-    list.append(card);
+function renderSourceCard(source) {
+  const card = createElement('article', 'source-inline-card');
+  card.append(createElement('strong', 'source-title', source.filename || 'Source document'));
+  const location = [
+    source.heading,
+    source.page_number != null ? 'Page ' + source.page_number : null,
+    source.chapter
+  ].filter(Boolean).join(' · ');
+  if (location) card.append(createElement('span', 'source-location', location));
+  if (source.path) card.append(createElement('span', 'source-path', source.path));
+  if (source.excerpt) card.append(createElement('p', 'source-excerpt', source.excerpt));
+  return card;
+}
+
+function renderAssistantParagraph(paragraph, sources) {
+  const container = createElement('div', 'answer-paragraph');
+  const citationPattern = /\[S(\d+)\]/g;
+  let lastIndex = 0;
+  let match;
+  while ((match = citationPattern.exec(paragraph)) !== null) {
+    if (match.index > lastIndex) container.append(document.createTextNode(paragraph.slice(lastIndex, match.index)));
+    const sourceId = 'S' + match[1];
+    const source = (sources || []).find(item => item.source_id === sourceId);
+    if (source) {
+      const group = createElement('span', 'inline-source-group');
+      const toggle = createElement('button', 'inline-source-button', 'Sources');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', 'false');
+      const card = renderSourceCard(source);
+      card.hidden = true;
+      toggle.addEventListener('click', () => {
+        card.hidden = !card.hidden;
+        toggle.setAttribute('aria-expanded', String(!card.hidden));
+      });
+      group.append(toggle, card);
+      container.append(group);
+    }
+    lastIndex = citationPattern.lastIndex;
   }
-  details.append(list);
-  return details;
+  if (lastIndex < paragraph.length) container.append(document.createTextNode(paragraph.slice(lastIndex)));
+
+  const topicMatch = paragraph.match(/^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?):?\*\*/);
+  if (topicMatch) {
+    const topic = topicMatch[1].trim().replace(/\s+/g, ' ');
+    const explore = createElement('button', 'inline-explore-button', 'Explore ' + topic);
+    explore.type = 'button';
+    explore.addEventListener('click', () => {
+      const prompt = 'Tell me more about ' + topic + ', including practical details and any relevant cautions from my documents.';
+      submitChatQuestion({ preventDefault() {} }, prompt);
+    });
+    container.append(explore);
+  }
+  return container;
+}
+
+function renderAssistantContent(message) {
+  const content = createElement('div', 'message-content assistant-content');
+  const paragraphs = String(message.content || '').split(/\n\s*\n/);
+  for (const paragraph of paragraphs) {
+    if (paragraph.trim()) content.append(renderAssistantParagraph(paragraph, message.sources));
+  }
+  return content;
 }
 
 function renderChatMessages() {
@@ -441,28 +483,9 @@ function renderChatMessages() {
   for (const message of activeChatMessages) {
     const row = createElement('article', 'chat-message ' + message.role);
     row.append(createElement('div', 'message-role', message.role === 'user' ? 'YOU' : 'VAULTOFKNOWNTEXT'));
-    row.append(createElement('div', 'message-content', message.content || ''));
-    if (message.role === 'assistant' && !message.error) {
-      const topics = extractFollowUpTopics(message.content || '');
-      if (topics.length) {
-        const followUps = createElement('div', 'message-followups');
-        followUps.append(createElement('span', 'followups-label', 'CONTINUE EXPLORING'));
-        const buttons = createElement('div', 'followup-buttons');
-        for (const topic of topics) {
-          const button = createElement('button', 'followup-button', 'Explore: ' + topic);
-          button.type = 'button';
-          button.addEventListener('click', () => {
-            const prompt = 'Tell me more about ' + topic + ', including practical details and any relevant cautions from my documents.';
-            submitChatQuestion({ preventDefault() {} }, prompt);
-          });
-          buttons.append(button);
-        }
-        followUps.append(buttons);
-        row.append(followUps);
-      }
-    }
-    const sources = renderChatSources(message.sources);
-    if (sources) row.append(sources);
+    row.append(message.role === 'assistant' && !message.error
+      ? renderAssistantContent(message)
+      : createElement('div', 'message-content', message.content || ''));
     elements.chatMessages.append(row);
   }
   if (chatBusy) {
@@ -476,19 +499,6 @@ function renderChatMessages() {
     elements.chatMessages.append(thinking);
   }
   elements.chatMessages.scrollTop = elements.chatMessages.scrollHeight;
-}
-
-function extractFollowUpTopics(answer) {
-  const topics = [];
-  const pattern = /^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?):?\*\*/gm;
-  let match;
-  while ((match = pattern.exec(answer)) !== null && topics.length < 5) {
-    const topic = match[1].trim().replace(/\s+/g, ' ');
-    if (topic && !topics.some(item => item.toLowerCase() === topic.toLowerCase())) {
-      topics.push(topic);
-    }
-  }
-  return topics;
 }
 
 async function loadChatWorkspace() {
