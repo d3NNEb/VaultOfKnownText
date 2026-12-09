@@ -18,7 +18,7 @@ class FolderWatcher:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._interval_seconds = 30
-        self._guard = threading.Lock()
+        self._guard = threading.RLock()
         self._last_runs: list[dict[str, Any]] = []
         self._last_error: str | None = None
 
@@ -67,11 +67,11 @@ class FolderWatcher:
                     self._last_error = str(exc)
             self._stop_event.wait(self._interval_seconds)
 
-    def stop(self, timeout_seconds: float = 10.0) -> dict[str, Any]:
+    def stop(self) -> dict[str, Any]:
         self._stop_event.set()
         thread = self._thread
         if thread is not None and thread.is_alive():
-            thread.join(timeout_seconds)
+            thread.join()
         with self._guard:
             if thread is not None and not thread.is_alive():
                 self._thread = None
