@@ -91,7 +91,6 @@ class IngestionServiceTests(unittest.TestCase):
 
     def test_failed_reindex_rolls_back_and_preserves_previous_version(self) -> None:
         first = ingest_document(self.database_path, self.library_id, self.source)
-        old_text = "The first paragraph describes the system."
         self.source.write_text("A new replacement that must not partially commit.", encoding="utf-8")
         with connect(self.database_path) as connection:
             connection.execute("""
