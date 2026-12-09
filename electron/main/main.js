@@ -13,7 +13,7 @@ function backendPaths() {
     const python = process.platform === 'win32' ? 'python.exe' : 'python';
     return {
       command: path.join(process.resourcesPath, 'runtime', python),
-      args: [path.join(process.resourcesPath, 'backend', 'main.py')],
+      args: ['-m', 'backend.main'],
       cwd: process.resourcesPath
     };
   }
@@ -22,8 +22,8 @@ function backendPaths() {
   return {
     command: python,
     args: python === 'py'
-      ? ['-3.12', path.join(__dirname, '..', '..', 'backend', 'main.py')]
-      : [path.join(__dirname, '..', '..', 'backend', 'main.py')],
+      ? ['-3.12', '-m', 'backend.main']
+      : ['-m', 'backend.main'],
     cwd: path.join(__dirname, '..', '..')
   };
 }
