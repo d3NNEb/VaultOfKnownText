@@ -5,6 +5,7 @@ from typing import Callable
 
 from backend.engines.base import InferenceEngine
 from backend.engines.llama_cpp import LlamaCppEngine
+from backend.engines.llama_cpp_runtime import LlamaCppRuntime
 
 EngineFactory = Callable[[dict], InferenceEngine]
 
@@ -16,6 +17,7 @@ class EngineRegistry:
             chat_url=config.get("chat_url", "http://127.0.0.1:8080"),
             embedding_url=config.get("embedding_url", "http://127.0.0.1:8081"),
             timeout_seconds=float(config.get("timeout_seconds", 10.0)),
+            runtime=config.get("runtime") or LlamaCppRuntime.from_application_layout(),
         ))
 
     def register(self, provider_id: str, factory: EngineFactory) -> None:
