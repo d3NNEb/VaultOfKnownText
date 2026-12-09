@@ -95,8 +95,13 @@ def safe_extract(archive: Path, destination: Path) -> None:
             if (
                 not raw_name
                 or relative.is_absolute()
-                or any(part in {"", ".", ".."} for part in relative.parts)
-                or (relative.parts and re.match(r"^[a-zA-Z]:", relative.parts[0]))
+                or any(
+                    part in {"", ".", ".."}
+                    or ":" in part
+                    or part.endswith((" ", "."))
+                    or re.match(r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?$", part, re.IGNORECASE)
+                    for part in relative.parts
+                )
                 or (mode and (mode & 0o170000) == 0o120000)
             ):
                 raise RuntimeInstallError(f"Unsafe ZIP entry in {archive.name}: {entry.filename!r}")
