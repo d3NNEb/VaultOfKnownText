@@ -1,0 +1,2 @@
+# M1 intentionally uses only the Python standard library.
+# Pin runtime dependencies as each subsequent milestone introduces them.
