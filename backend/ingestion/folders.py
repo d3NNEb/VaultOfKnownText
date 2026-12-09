@@ -90,8 +90,10 @@ def register_folder_inventory(database_path: Path, folder_id: int) -> int:
     root = Path(str(folder["path"]))
     discovered: list[Path] = []
 
-    def on_walk_error(error: OSError) -> None:
-        raise OSError(f"Could not completely scan watched folder: {error}") from error
+    def on_walk_error(_error: OSError) -> None:
+        # The worker performs a complete scan before any stale-row deletion.
+        # A partial inventory is still useful for immediate UI feedback.
+        return
 
     for current_root, directories, filenames in os.walk(
         root, topdown=True, onerror=on_walk_error, followlinks=False
