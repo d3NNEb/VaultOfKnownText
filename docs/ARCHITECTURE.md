@@ -2,12 +2,13 @@
 
 ## Process boundaries
 
-- Electron main process owns the window, lifecycle, and child-process supervision.
+- Electron main process owns the window and Python backend child-process lifecycle.
 - Renderer is sandboxed and communicates only through the preload bridge.
 - Python backend communicates with Electron through newline-delimited JSON on stdin/stdout.
 - Backend owns SQLite, extraction, indexing, retrieval, folder monitoring, and inference orchestration.
 - The backend depends on a provider-neutral `InferenceEngine` contract. A registry selects exactly one provider for the application session; llama.cpp is the first implementation. Future engines implement the same contract and are selected through configuration, without changing retrieval or UI code.
 - The selected llama.cpp provider communicates with its local OpenAI-compatible chat and embeddings endpoints. The generation and embedding models may use separate llama.cpp server instances, but both are managed as one provider/runtime family.
+- The backend's generic `ProcessSupervisor` launches inference servers without a shell, validates loopback-only health URLs, waits for explicit readiness, captures bounded stderr diagnostics, detects early exits, and performs bounded graceful/forced shutdown. It is tested independently of the actual model runtime.
 
 ## Data flow
 
