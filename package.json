@@ -11,7 +11,7 @@
     "test": "node --test",
     "test:backend": "py -3.12 -m unittest discover -s tests -v",
     "runtime:install": "py -3.12 scripts/install_llama_runtime.py",
-    "models:install": "py -3.12 scripts/download_models.py"
+    "models:install": "py -3.12 -m scripts.download_models"
   },
   "devDependencies": {
     "electron": "39.8.10",
