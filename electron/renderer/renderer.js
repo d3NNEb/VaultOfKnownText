@@ -480,10 +480,10 @@ function renderChatMessages() {
 
 function extractFollowUpTopics(answer) {
   const topics = [];
-  const pattern = /^\\s*(?:[*-]|\\d+[.)])\\s+\\*\\*(.+?)\\*\\*\\s*:/gm;
+  const pattern = /^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?)\*\*\s*:/gm;
   let match;
   while ((match = pattern.exec(answer)) !== null && topics.length < 5) {
-    const topic = match[1].trim().replace(/\\s+/g, ' ');
+    const topic = match[1].trim().replace(/\s+/g, ' ');
     if (topic && !topics.some(item => item.toLowerCase() === topic.toLowerCase())) {
       topics.push(topic);
     }
