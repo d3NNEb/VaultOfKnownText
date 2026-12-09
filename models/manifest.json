@@ -1,26 +1,27 @@
 {
   "schemaVersion": 1,
-  "status": "planned",
+  "status": "candidate",
   "offlineRuntime": true,
   "models": [
     {
       "id": "embedding-default",
       "role": "embeddings",
       "name": "BAAI/bge-small-en-v1.5",
-      "format": "sentence-transformers",
+      "format": "GGUF",
+      "quantization": "F16",
       "dimensions": 384,
       "license": "MIT",
-      "artifact": "models/embedding/bge-small-en-v1.5"
+      "artifact": "models/embedding/bge-small-en-v1.5-f16.gguf"
     },
     {
       "id": "answer-default",
       "role": "generation",
-      "name": "Qwen 4B-class instruction model",
+      "name": "Qwen3.5-4B",
       "format": "GGUF",
-      "quantization": "Q4",
-      "license": "To be verified for the exact pinned model artifact",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
       "artifact": "models/llm/answer-model.gguf"
     }
   ],
-  "note": "Model binaries are not committed to Git. Release packaging must use pinned, license-verified artifacts. The installed application must never download models."
+  "note": "Candidate artifacts are pinned in runtime/lock.json. Model binaries are not committed to Git. First-run setup downloads the pinned artifacts, verifies SHA-256, and stores them in the per-user data directory. No model downloads occur during normal application use."
 }
