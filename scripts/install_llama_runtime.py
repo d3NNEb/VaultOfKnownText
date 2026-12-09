@@ -133,6 +133,15 @@ def find_server_directory(extracted: Path) -> Path:
     return matches[0].parent
 
 
+def verify_matching_server_binaries(cpu_archive: Path, cuda_archive: Path) -> None:
+    cpu_server = find_server_directory(cpu_archive) / "llama-server.exe"
+    cuda_server = find_server_directory(cuda_archive) / "llama-server.exe"
+    if sha256_file(cpu_server) != sha256_file(cuda_server):
+        raise RuntimeInstallError(
+            "The CUDA and CPU release archives contain different llama-server.exe builds."
+        )
+
+
 def stage_backend(extracted: Path, destination: Path) -> Path:
     source_dir = find_server_directory(extracted)
     destination.mkdir(parents=True, exist_ok=True)
@@ -203,6 +212,7 @@ def install(lock_path: Path, output_dir: Path, cache_dir: Path) -> None:
         safe_extract(downloads["cuda"], cuda_extract)
         safe_extract(downloads["cuda_dlls"], cuda_dll_extract)
         safe_extract(downloads["cpu"], cpu_extract)
+        verify_matching_server_binaries(cpu_extract, cuda_extract)
 
         staged_cuda = work / "staged-cuda"
         staged_cpu = work / "staged-cpu"
