@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 @contextmanager
@@ -127,6 +127,7 @@ def initialize_database(database_path: Path) -> None:
                 message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
                 chunk_id INTEGER NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,
                 relevance REAL,
+                source_id TEXT,
                 PRIMARY KEY(message_id, chunk_id)
             );
             CREATE TABLE IF NOT EXISTS index_jobs (
@@ -171,6 +172,14 @@ def initialize_database(database_path: Path) -> None:
                 WHERE library_id IS NULL
                 """
             )
+        message_source_columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(message_sources)"
+            ).fetchall()
+        }
+        if "source_id" not in message_source_columns:
+            connection.execute("ALTER TABLE message_sources ADD COLUMN source_id TEXT")
+
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_conversations_library_updated "
             "ON conversations(library_id, updated_at DESC)"
