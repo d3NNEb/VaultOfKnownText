@@ -25,6 +25,7 @@ class LlamaCppRuntime:
         supervisor: ProcessSupervisor | None = None,
         startup_timeout_seconds: float = 300.0,
         context_size: int = 4096,
+        gpu_layers: str = "all",
     ) -> None:
         self.executable = Path(executable)
         self.generation_model = Path(generation_model)
@@ -32,8 +33,11 @@ class LlamaCppRuntime:
         self.supervisor = supervisor or ProcessSupervisor()
         if startup_timeout_seconds <= 0 or context_size <= 0:
             raise ValueError("Startup timeout and context size must be greater than zero.")
+        if not (gpu_layers in {"all", "auto"} or gpu_layers.isdigit()):
+            raise ValueError("GPU layers must be 'all', 'auto', or a non-negative integer.")
         self.startup_timeout_seconds = startup_timeout_seconds
         self.context_size = context_size
+        self.gpu_layers = gpu_layers
         self.chat_url: str | None = None
         self.embedding_url: str | None = None
 
@@ -116,6 +120,7 @@ class LlamaCppRuntime:
             "--host", "127.0.0.1",
             "--port", str(chat_port),
             "--ctx-size", str(self.context_size),
+            "--n-gpu-layers", self.gpu_layers,
             "--no-ui",
         ]
         embedding_command = common + [
@@ -123,6 +128,7 @@ class LlamaCppRuntime:
             "--host", "127.0.0.1",
             "--port", str(embedding_port),
             "--embedding",
+            "--n-gpu-layers", self.gpu_layers,
             "--no-ui",
         ]
         specs = [
