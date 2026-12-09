@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop knowledge assistant. Index local documents, ask questions across the collection, and receive answers grounded in cited source passages.
 
-**Status:** Early development. The desktop/backend foundation, SQLite database, provider abstraction, supervised llama.cpp CUDA/CPU runtime, pinned runtime acquisition, and resumable SHA-256-verified model downloader are in place. Actual model inference and document ingestion/retrieval remain to be validated and implemented.
+**Status:** Early development. The desktop/backend foundation, SQLite database, provider abstraction, supervised llama.cpp CUDA/CPU runtime, pinned runtime acquisition, and resumable SHA-256-verified model downloader are in place. Local model chat and embedding inference have been validated on the development machine. Initial read-only text extractors are now implemented for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML; ingestion orchestration, chunking, persistence, and retrieval are still in progress.
 
 ## Product goals
 
@@ -30,7 +30,15 @@ An offline-first Windows desktop knowledge assistant. Index local documents, ask
 - Node.js LTS and npm
 - Python 3.12
 
-## Run the current development shell
+## Install backend dependencies and run
+
+Install the pinned document-extraction dependencies once:
+
+```powershell
+py -3.12 -m pip install -r backend/requirements.txt
+```
+
+Then run the development shell:
 
 ```powershell
 npm install
