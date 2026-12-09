@@ -8,6 +8,7 @@ import zipfile
 
 from scripts.install_llama_runtime import (
     RuntimeInstallError,
+    overlay_cuda_backend,
     overlay_cuda_dlls,
     safe_extract,
     stage_backend,
@@ -56,6 +57,20 @@ class RuntimeInstallerTests(unittest.TestCase):
         archive = self.make_zip("drive.zip", {"C:/outside.txt": b"bad"})
         with self.assertRaisesRegex(RuntimeInstallError, "Unsafe ZIP entry"):
             safe_extract(archive, self.root / "extracted")
+
+    def test_cuda_backend_archive_is_overlaid_on_cpu_server_distribution(self):
+        archive = self.make_zip(
+            "cuda-backend.zip",
+            {"build/bin/Release/ggml-cuda.dll": b"cuda backend"},
+        )
+        extracted = self.root / "cuda-backend"
+        safe_extract(archive, extracted)
+        destination = self.root / "cuda-runtime"
+        destination.mkdir()
+        (destination / "llama-server.exe").write_bytes(b"cpu base server")
+        backend = overlay_cuda_backend(extracted, destination)
+        self.assertEqual(backend.read_bytes(), b"cuda backend")
+        self.assertEqual((destination / "llama-server.exe").read_bytes(), b"cpu base server")
 
     def test_cuda_overlay_copies_only_expected_runtime_dlls(self):
         archive = self.make_zip(
