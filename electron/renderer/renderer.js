@@ -194,9 +194,9 @@ function renderLibraries() {
   elements.chatSend.disabled = !selected || !engineReady || chatBusy;
   elements.chatHint.textContent = !selected
     ? 'Create or select a library to begin.'
-    : (!engineReady ? 'Start the local engine before asking a question.' : 'Answers use only evidence found in this library.');
+    : 'Answers use only evidence found in this library.';
   const hasLibrary = Boolean(selected);
-  for (const control of [elements.addDocuments, elements.addFolder, elements.renameLibrary, elements.deleteLibrary]) {
+  for (const control of [elements.addDocuments, elements.addFolder, elements.overviewAddDocuments, elements.overviewAddFolder, elements.renameLibrary, elements.deleteLibrary]) {
     control.disabled = !hasLibrary;
   }
   return previous !== selectedLibraryId;
@@ -894,7 +894,7 @@ async function startEngine() {
   elements.startupHeading.textContent = 'Preparing your workspace';
   elements.startupMessage.textContent = 'Starting the local AI engine and loading your models…';
   try {
-    const response = await sendRequest('engine_start', {}, 'engine_started', 240000);
+    const response = await sendRequest('engine_start', {}, 'engine_started', 300000);
     updateEngine(response);
     if (!engineReady) throw new Error(response.detail || 'The local AI engine did not become ready.');
     finishStartup();
