@@ -19,8 +19,8 @@ An offline-first Windows desktop knowledge assistant. Index local documents, ask
 - Electron + JavaScript desktop application
 - Python backend communicating through newline-delimited JSON (JSONL)
 - SQLite with FTS5 and locally stored embedding vectors
-- llama.cpp for local GGUF inference
-- Local embedding model
+- A provider-neutral inference interface with llama.cpp as the first and currently only engine provider
+- Local GGUF generation and embedding models through the selected provider
 - PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML extraction
 - Watchdog-based folder monitoring
 
