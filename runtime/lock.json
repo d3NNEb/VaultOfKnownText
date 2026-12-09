@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "status": "candidate",
+  "note": "Pinned upstream artifacts for reproducible local validation. Do not treat this candidate as production-approved until the Windows CUDA and CPU fallback round trips are tested.",
+  "llamaCpp": {
+    "tag": "b13101",
+    "commit": "279ba5e94eafd82b0ef120dcfae8ba09af4ddc12",
+    "releaseUrl": "https://github.com/ggml-org/llama.cpp/releases/tag/b13101",
+    "prerelease": true,
+    "assets": [
+      {
+        "id": "windows-x64-cuda-12.4",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13101/llama-b13101-bin-win-cuda-12.4-x64.zip",
+        "sha256": "48d04ad43b0b0b36f760f0cdf8d9ac47b79fe2fc4f2155603f07f677914ed0f6",
+        "attestation": "https://github.com/ggml-org/llama.cpp/attestations/78726508"
+      },
+      {
+        "id": "windows-x64-cuda-12.4-runtime-dlls",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13101/cudart-llama-bin-win-cuda-12.4-x64.zip",
+        "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
+        "attestation": "https://github.com/ggml-org/llama.cpp/attestations/78726508"
+      },
+      {
+        "id": "windows-x64-cpu-fallback",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13101/llama-b13101-bin-win-cpu-x64.zip",
+        "sha256": "f53384e7015b1936c7c36703b895dff22c3d1bb43f6437ee54e95d29204e3cfc",
+        "attestation": "https://github.com/ggml-org/llama.cpp/attestations/78726508"
+      }
+    ]
+  },
+  "models": [
+    {
+      "id": "answer-default",
+      "role": "generation",
+      "repository": "ggml-org/Qwen3.5-4B-GGUF",
+      "revision": "8d43d97",
+      "file": "Qwen3.5-4B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d97/Qwen3.5-4B-Q4_K_M.gguf",
+      "sha256": "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14",
+      "license": "Apache-2.0"
+    },
+    {
+      "id": "embedding-default",
+      "role": "embeddings",
+      "repository": "CompendiumLabs/bge-small-en-v1.5-gguf",
+      "revision": "d32f8c0",
+      "file": "bge-small-en-v1.5-f16.gguf",
+      "url": "https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf/resolve/d32f8c0/bge-small-en-v1.5-f16.gguf",
+      "sha256": "f0b2fef971e8366438bfd2d9aefea1b0115919389448806d290237f638bae999",
+      "license": "MIT",
+      "dimensions": 384
+    }
+  ]
+}
