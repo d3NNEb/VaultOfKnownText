@@ -174,7 +174,21 @@
         </section>
       </section>
 
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <div id="library-dialog" class="modal-backdrop" hidden>
+    <section class="library-dialog" role="dialog" aria-modal="true" aria-labelledby="library-dialog-title">
+      <form id="library-dialog-form">
+        <h2 id="library-dialog-title">Library name</h2>
+        <p id="library-dialog-description">Choose a name for this library.</p>
+        <label for="library-name-input">Name</label>
+        <input id="library-name-input" name="libraryName" type="text" maxlength="120" autocomplete="off" required>
+        <div class="dialog-actions">
+          <button id="library-dialog-cancel" class="secondary-button" type="button">Cancel</button>
+          <button id="library-dialog-save" class="primary-button" type="submit">Save</button>
+        </div>
+      </form>
+    </section>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </main>
   </div>
   <script src="./renderer.js"></script>
