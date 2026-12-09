@@ -358,6 +358,7 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         emit({"type": "engine_selected", "provider": engines.provider_id})
     elif message_type == "engine_start":
         engines.start()
+        watcher.start()
         with engines.operation_lock:
             status = engines.engine.status()
         emit({
@@ -404,12 +405,6 @@ def main() -> int:
         paths = ensure_app_directories()
         initialize_database(paths["database"])
         watcher = FolderWatcher(paths["database"], engines, engine_lock=engines.operation_lock)
-        with connect(paths["database"]) as connection:
-            active_folder_count = connection.execute(
-                "SELECT COUNT(*) AS count FROM folders WHERE enabled = 1"
-            ).fetchone()["count"]
-        if active_folder_count:
-            watcher.start()
         emit({"type": "ready", "message": "Local backend ready. Inference provider abstraction is available; model runtime is not started yet."})
         for line in sys.stdin:
             if not line.strip():
