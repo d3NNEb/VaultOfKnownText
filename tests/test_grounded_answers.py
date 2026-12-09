@@ -98,6 +98,20 @@ class GroundedAnswerTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 0)
 
+    def test_conversation_cannot_be_reused_across_libraries(self) -> None:
+        first = answer_question(
+            self.database, self.library_id, "When did it begin?", self.engine
+        )
+        other_library_id = create_library(self.database, "Another library")
+        with self.assertRaisesRegex(ValueError, "different library"):
+            answer_question(
+                self.database,
+                other_library_id,
+                "What database does it use?",
+                self.engine,
+                conversation_id=first.conversation_id,
+            )
+
     def test_existing_conversation_is_reused(self) -> None:
         first = answer_question(
             self.database, self.library_id, "When did it begin?", self.engine
@@ -107,7 +121,7 @@ class GroundedAnswerTests(unittest.TestCase):
             conversation_id=first.conversation_id,
         )
         self.assertEqual(second.conversation_id, first.conversation_id)
-        with connect(self.database) as connection:
+        self.assertTrue(any(\n            item["role"] == "user" and "When did the project begin?" in item["content"]\n            for item in self.engine.chat_messages\n        ))\n        self.assertTrue(any(\n            item["role"] == "assistant" and "The project began in 2024." in item["content"]\n            for item in self.engine.chat_messages\n        ))\n        with connect(self.database) as connection:
             count = connection.execute(
                 "SELECT COUNT(*) FROM messages WHERE conversation_id = ?",
                 (first.conversation_id,),
