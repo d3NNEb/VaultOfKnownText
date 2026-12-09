@@ -8,9 +8,16 @@ import traceback
 from backend.core.database import connect, initialize_database
 from backend.answering.qa import answer_question
 from backend.core.engine_manager import EngineManager
+from backend.core.folder_watcher import FolderWatcher
 from backend.core.paths import ensure_app_directories
 from backend.ingestion.embeddings import embed_document, get_embedding_status
 from backend.retrieval.hybrid import hybrid_search
+from backend.ingestion.folders import (
+    add_watched_folder,
+    list_watched_folders,
+    remove_watched_folder,
+    sync_folder,
+)
 from backend.ingestion.service import (
     create_library,
     delete_document,
@@ -23,7 +30,7 @@ def emit(message: dict) -> None:
     sys.stdout.flush()
 
 
-def handle(message: dict, engines: EngineManager) -> bool:
+def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> bool:
     message_type = message.get("type")
     if message_type == "ping":
         emit({"type": "ready", "message": "Private local backend connected. The llama.cpp provider adapter is available; its model servers are not started yet."})
@@ -47,6 +54,66 @@ def handle(message: dict, engines: EngineManager) -> bool:
                 ).fetchall()
             ]
         emit({"type": "library_list", "libraries": libraries})
+    elif message_type == "folder_add":
+        library_id = message.get("library_id")
+        folder_path = message.get("path")
+        recursive = message.get("recursive", True)
+        if not isinstance(library_id, int) or isinstance(library_id, bool):
+            raise ValueError("folder_add requires an integer library_id.")
+        if not isinstance(folder_path, str) or not folder_path.strip():
+            raise ValueError("folder_add requires a non-empty path string.")
+        if not isinstance(recursive, bool):
+            raise ValueError("folder_add recursive must be a boolean.")
+        paths = ensure_app_directories()
+        folder_id = add_watched_folder(
+            paths["database"], library_id, folder_path, recursive=recursive
+        )
+        result = sync_folder(
+            paths["database"], folder_id, engines.engine,
+            engine_lock=engines.operation_lock,
+        )
+        emit({"type": "folder_added", "folder_id": folder_id, **result})
+    elif message_type == "folder_list":
+        library_id = message.get("library_id")
+        if library_id is not None and (
+            not isinstance(library_id, int) or isinstance(library_id, bool)
+        ):
+            raise ValueError("folder_list library_id must be an integer when provided.")
+        paths = ensure_app_directories()
+        emit({
+            "type": "folder_list",
+            "folders": list_watched_folders(paths["database"], library_id),
+        })
+    elif message_type == "folder_sync":
+        folder_id = message.get("folder_id")
+        if not isinstance(folder_id, int) or isinstance(folder_id, bool):
+            raise ValueError("folder_sync requires an integer folder_id.")
+        paths = ensure_app_directories()
+        result = sync_folder(
+            paths["database"], folder_id, engines.engine,
+            engine_lock=engines.operation_lock,
+        )
+        emit({"type": "folder_synced", **result})
+    elif message_type == "folder_remove":
+        folder_id = message.get("folder_id")
+        if not isinstance(folder_id, int) or isinstance(folder_id, bool):
+            raise ValueError("folder_remove requires an integer folder_id.")
+        paths = ensure_app_directories()
+        removed = remove_watched_folder(paths["database"], folder_id)
+        emit({
+            "type": "folder_removed",
+            "folder_id": folder_id,
+            "removed": removed,
+            "indexed_documents_retained": True,
+        })
+    elif message_type == "folder_watch_start":
+        interval = message.get("interval_seconds", 30)
+        status = watcher.start(interval)
+        emit({"type": "folder_watch_started", **status})
+    elif message_type == "folder_watch_stop":
+        emit({"type": "folder_watch_stopped", **watcher.stop()})
+    elif message_type == "folder_watch_status":
+        emit({"type": "folder_watch_status", **watcher.status()})
     elif message_type == "document_ingest":
         library_id = message.get("library_id")
         source_path = message.get("path")
@@ -80,12 +147,13 @@ def handle(message: dict, engines: EngineManager) -> bool:
         if not isinstance(batch_size, int) or isinstance(batch_size, bool):
             raise ValueError("document_embed batch_size must be an integer.")
         paths = ensure_app_directories()
-        result = embed_document(
-            paths["database"],
-            document_id,
-            engines.engine,
-            batch_size=batch_size,
-        )
+        with engines.operation_lock:
+            result = embed_document(
+                paths["database"],
+                document_id,
+                engines.engine,
+                batch_size=batch_size,
+            )
         emit({
             "type": "document_embedded",
             "request_id": message.get("request_id"),
@@ -143,13 +211,14 @@ def handle(message: dict, engines: EngineManager) -> bool:
         if not isinstance(limit, int) or isinstance(limit, bool):
             raise ValueError("library_search limit must be an integer.")
         paths = ensure_app_directories()
-        results = hybrid_search(
-            paths["database"],
-            library_id,
-            query,
-            engines.engine,
-            limit=limit,
-        )
+        with engines.operation_lock:
+            results = hybrid_search(
+                paths["database"],
+                library_id,
+                query,
+                engines.engine,
+                limit=limit,
+            )
         emit({
             "type": "library_search_result",
             "request_id": message.get("request_id"),
@@ -172,14 +241,15 @@ def handle(message: dict, engines: EngineManager) -> bool:
         if not isinstance(limit, int) or isinstance(limit, bool):
             raise ValueError("library_ask limit must be an integer.")
         paths = ensure_app_directories()
-        result = answer_question(
-            paths["database"],
-            library_id,
-            question,
-            engines.engine,
-            conversation_id=conversation_id,
-            limit=limit,
-        )
+        with engines.operation_lock:
+            result = answer_question(
+                paths["database"],
+                library_id,
+                question,
+                engines.engine,
+                conversation_id=conversation_id,
+                limit=limit,
+            )
         payload = result.to_dict()
         payload.update({
             "type": "library_answer",
@@ -188,7 +258,8 @@ def handle(message: dict, engines: EngineManager) -> bool:
         })
         emit(payload)
     elif message_type == "engine_status":
-        status = engines.engine.status()
+        with engines.operation_lock:
+            status = engines.engine.status()
         emit({
             "type": "engine_status",
             "provider": status.provider_id,
@@ -220,17 +291,19 @@ def handle(message: dict, engines: EngineManager) -> bool:
         messages = message.get("messages")
         if not isinstance(messages, list):
             raise ValueError("engine_chat requires a messages array.")
-        answer = engines.engine.chat(
-            messages,
-            temperature=float(message.get("temperature", 0.2)),
-            max_tokens=int(message.get("max_tokens", 1024)),
-        )
+        with engines.operation_lock:
+            answer = engines.engine.chat(
+                messages,
+                temperature=float(message.get("temperature", 0.2)),
+                max_tokens=int(message.get("max_tokens", 1024)),
+            )
         emit({"type": "engine_chat_result", "request_id": message.get("request_id"), "content": answer})
     elif message_type == "engine_embed":
         texts = message.get("texts")
         if not isinstance(texts, list):
             raise ValueError("engine_embed requires a texts array.")
-        vectors = engines.engine.embed(texts)
+        with engines.operation_lock:
+            vectors = engines.engine.embed(texts)
         emit({"type": "engine_embed_result", "request_id": message.get("request_id"), "vectors": vectors})
     elif message_type == "shutdown":
         engines.close()
@@ -242,9 +315,11 @@ def handle(message: dict, engines: EngineManager) -> bool:
 
 def main() -> int:
     engines = EngineManager()
+    watcher = None
     try:
         paths = ensure_app_directories()
         initialize_database(paths["database"])
+        watcher = FolderWatcher(paths["database"], engines, engine_lock=engines.operation_lock)
         emit({"type": "ready", "message": "Local backend ready. Inference provider abstraction is available; model runtime is not started yet."})
         for line in sys.stdin:
             if not line.strip():
@@ -254,7 +329,7 @@ def main() -> int:
                 message = json.loads(line)
                 if not isinstance(message, dict):
                     raise ValueError("Message must be a JSON object.")
-                if not handle(message, engines):
+                if not handle(message, engines, watcher):
                     break
             except Exception as exc:
                 request_id = message.get("request_id") if isinstance(message, dict) else None
@@ -264,6 +339,8 @@ def main() -> int:
         emit({"type": "error", "message": str(exc), "details": traceback.format_exc()})
         return 1
     finally:
+        if watcher is not None:
+            watcher.stop()
         engines.close()
 
 
