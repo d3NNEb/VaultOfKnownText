@@ -107,7 +107,7 @@ class ModelDownloaderTests(unittest.TestCase):
             only={"answer-default"}, opener=self.response_opener(response), progress=False,
         )
         target = self.data_root / "models/llm/answer-model.gguf"
-        self.assertEqual(installed, [target])
+        self.assertEqual(installed, [target.resolve()])
         self.assertEqual(target.read_bytes(), self.payload)
         self.assertFalse(target.with_name(target.name + ".part").exists())
         self.assertFalse(target.with_name(target.name + ".part.json").exists())
