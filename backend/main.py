@@ -358,6 +358,9 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         emit({"type": "engine_selected", "provider": engines.provider_id})
     elif message_type == "engine_start":
         engines.start()
+        paths = ensure_app_directories()
+        for folder in list_watched_folders(paths["database"]):
+            register_folder_inventory(paths["database"], int(folder["id"]))
         watcher.start()
         with engines.operation_lock:
             status = engines.engine.status()
