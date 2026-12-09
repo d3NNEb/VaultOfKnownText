@@ -69,9 +69,20 @@ class FolderWatcher:
                 ).fetchone()
             if exists is None:
                 raise ValueError(f"Watched folder {folder_id} does not exist or is disabled.")
-            if folder_id != self._active_folder_id and folder_id not in self._queued:
+            if folder_id not in self._queued:
+                # Queue a follow-up pass even when this folder is currently
+                # being processed; this makes an explicit retry reliable.
                 self._queue.append(folder_id)
                 self._queued.add(folder_id)
+                with connect(self.database_path) as connection:
+                    connection.execute(
+                        """
+                        UPDATE documents
+                        SET status = 'queued', error_message = NULL
+                        WHERE folder_id = ? AND status = 'error'
+                        """,
+                        (folder_id,),
+                    )
             self._condition.notify_all()
             return self.status()
 
