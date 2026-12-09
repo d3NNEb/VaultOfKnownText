@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop knowledge assistant. Index local documents, ask questions across the collection, and receive answers grounded in cited source passages.
 
-**Status:** Early development. Milestone 1 establishes the desktop shell, private Python backend process, and local database foundation. Document ingestion, retrieval, and inference are not yet implemented.
+**Status:** Early development. The desktop/backend foundation, SQLite database, provider abstraction, supervised llama.cpp CUDA/CPU runtime, pinned runtime acquisition, and resumable SHA-256-verified model downloader are in place. Actual model inference and document ingestion/retrieval remain to be validated and implemented.
 
 ## Product goals
 
@@ -38,6 +38,16 @@ npm run dev
 ```
 
 On Windows, the development launcher uses `py -3.12`. Set `VOKT_PYTHON` to an explicit Python executable path if needed.
+
+## Acquire the local inference models
+
+After acquiring the pinned llama.cpp runtime with `npm run runtime:install`, download the generation and embedding models with:
+
+```powershell
+npm run models:install
+```
+
+The model downloader installs verified files under `%LOCALAPPDATA%\\VaultOfKnownText`. It supports resuming interrupted downloads and never installs a model until its pinned SHA-256 matches. This is an explicit setup command; normal application startup does not download models.
 
 ## Repository layout
 
