@@ -18,7 +18,7 @@ On Windows, the development launcher uses `py -3.12`. Set `VOKT_PYTHON` to an ex
 
 ## Current milestone
 
-M1 established the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. M2 added the provider-neutral inference contract, llama.cpp adapter, supervised CUDA/CPU servers, and pinned model acquisition; local chat and embedding inference have now been validated. M3 implements read-only extraction for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. M4 adds metadata-aware paragraph chunking, SHA-256 change detection, transactional chunk persistence, FTS5 trigger indexing, and JSONL commands for library/document management. M5 adds batched embedding generation through the selected inference provider, float32 vector persistence in SQLite, coverage reporting, and JSONL embedding commands. M6 adds hybrid retrieval: SQLite FTS5 keyword search and cosine-similarity vector search are fused with reciprocal-rank fusion, returning source paths, document names, chunk text, and page/chapter metadata through the `library_search` JSONL command.  M7 adds grounded answer generation over retrieved passages, source-marker validation, fail-closed abstention when the model returns no valid citation, and persistence of conversation messages and cited chunk references. The JSONL command is `library_ask`. Folder monitoring and UI integration remain future work.
+M1 established the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. M2 added the provider-neutral inference contract, llama.cpp adapter, supervised CUDA/CPU servers, and pinned model acquisition; local chat and embedding inference have now been validated. M3 implements read-only extraction for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. M4 adds metadata-aware paragraph chunking, SHA-256 change detection, transactional chunk persistence, FTS5 trigger indexing, and JSONL commands for library/document management. M5 adds batched embedding generation through the selected inference provider, float32 vector persistence in SQLite, coverage reporting, and JSONL embedding commands. M6 adds hybrid retrieval: SQLite FTS5 keyword search and cosine-similarity vector search are fused with reciprocal-rank fusion, returning source paths, document names, chunk text, and page/chapter metadata through the `library_search` JSONL command.  M7 adds grounded answer generation over retrieved passages, source-marker validation, fail-closed abstention when the model returns no valid citation, and persistence of conversation messages and cited chunk references. The JSONL command is `library_ask`. M8 adds watched-folder registration, incremental synchronization, automatic embedding when the local engine is ready, stale-document cleanup after complete scans, and a background polling worker. Desktop UI integration remains future work.
 
 ## Tests
 
@@ -64,3 +64,24 @@ Start the backend, then start the local inference servers. Ask a question agains
 The response includes a conversation ID, answer, abstention flag, and cited source records. Each source includes its original file path, chunk index, and page/chapter metadata where available. Pass the returned `conversation_id` with a later `library_ask` request to continue storing messages in the same conversation.
 
 The answer layer validates source markers against the passages supplied to the model. If the model returns no valid source marker, or cites an unknown source ID, the application replaces the response with a fixed abstention. This is a guardrail, not a formal proof that every claim in a cited answer is entailed by its source; review answers against the returned excerpts.
+
+
+## Watched-folder smoke test
+
+Start the backend and local inference engine, then register the folder for a library. Registration performs the initial recursive scan and embeds new/changed documents if the engine is ready:
+
+```json
+{"type":"engine_start"}
+{"type":"folder_add","library_id":1,"path":"C:\\Users\\YourUser\\Documents\\Research","recursive":true}
+```
+
+Start background polling (default 30 seconds; minimum 5 seconds):
+
+```json
+{"type":"folder_watch_start","interval_seconds":30}
+{"type":"folder_watch_status"}
+```
+
+The watcher scans enabled folders on each interval. It skips unchanged files, re-ingests changed files in place, creates embeddings when needed, and removes indexed records for files absent from a complete scan. It does not delete source files. If the root folder is unavailable or traversal reports errors, it does not purge existing indexed documents. Use `folder_sync` for a manual scan, `folder_list` to inspect registrations, `folder_remove` to stop monitoring while retaining indexed documents, and `folder_watch_stop` to stop polling.
+
+Folder synchronization is serialized, and inference operations share a lock so background embedding does not overlap chat or search embedding requests. Monitoring is a backend-process feature; it stops when the backend exits and must be started again on the next application run until startup integration is added.
