@@ -11,6 +11,7 @@ from backend.ingestion.folders import (
     add_watched_folder,
     list_watched_folders,
     remove_watched_folder,
+    register_folder_inventory,
     sync_folder,
 )
 from backend.ingestion.service import create_library
@@ -62,6 +63,33 @@ class FolderSyncTests(unittest.TestCase):
             ).fetchall()
         self.assertEqual(len(rows), 2)
         self.assertTrue(all(row["folder_id"] == folder_id for row in rows))
+
+    def test_folder_inventory_is_visible_before_content_is_processed(self) -> None:
+        (self.folder / "one.txt").write_text("First document.", encoding="utf-8")
+        (self.folder / "two.md").write_text("# Second\\n\\nSecond document.", encoding="utf-8")
+        folder_id = add_watched_folder(self.database_path, self.library_id, self.folder)
+
+        discovered = register_folder_inventory(self.database_path, folder_id)
+
+        self.assertEqual(discovered, 2)
+        with connect(self.database_path) as connection:
+            rows = connection.execute(
+                "SELECT filename, status, chunk_count FROM documents "
+                "LEFT JOIN (SELECT document_id, COUNT(*) AS chunk_count FROM chunks GROUP BY document_id) "
+                "USING(document_id) ORDER BY filename"
+            ).fetchall()
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(row["status"] == "queued" for row in rows))
+
+        result = sync_folder(self.database_path, folder_id, self.engine)
+        self.assertEqual(result["indexed"], 2)
+        with connect(self.database_path) as connection:
+            statuses = [
+                row["status"] for row in connection.execute(
+                    "SELECT status FROM documents ORDER BY filename"
+                ).fetchall()
+            ]
+        self.assertEqual(statuses, ["indexed", "indexed"])
 
     def test_second_sync_skips_unchanged_files_and_does_not_reembed(self) -> None:
         source = self.folder / "manual.txt"
