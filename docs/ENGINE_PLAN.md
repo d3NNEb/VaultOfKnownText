@@ -16,6 +16,18 @@ Add local text generation and semantic embeddings without introducing a cloud de
 - Use a separate inference process for the generation model and embedding model initially. This keeps model configuration and failures isolated; later profiling can determine whether router mode is worthwhile.
 - Supervise startup, readiness, stderr, unexpected exit, graceful shutdown, and forced termination. A process being spawned is not equivalent to a model being ready.
 
+## Implementation status
+
+- [x] Provider-neutral inference interface and explicit registry.
+- [x] llama.cpp HTTP adapter for chat, embeddings, and health checks.
+- [x] Generic child-process supervisor with loopback health URL validation, startup timeout, early-exit detection, bounded stderr capture, group rollback, and graceful/forced shutdown.
+- [x] Unit tests for supervisor startup, readiness timeout, early exit, loopback restriction, and duplicate names.
+- [ ] Connect the supervisor to the llama.cpp runtime and backend lifecycle commands.
+- [ ] Pin the exact Windows runtime build and model artifacts.
+- [ ] Verify real local generation and embedding round trips.
+
+The process supervisor is deliberately independent of llama.cpp. Runtime paths and model artifacts will be resolved by backend-owned configuration in the integration step; they are not accepted from renderer-supplied executable paths.
+
 ## Initial model candidates — not yet release-pinned
 
 ### Generation
@@ -68,7 +80,7 @@ Sources:
 ## M2 implementation sequence
 
 1. Add a runtime manifest with exact runtime version, platform, architecture, artifact URL, checksum, and license notice.
-2. Add a backend process supervisor and health/readiness protocol, initially tested with a stub executable.
+2. Add a backend process supervisor and health/readiness protocol, initially tested with a stub executable. **Implemented; tests are running in GitHub Actions.**
 3. Integrate the chat model process and verify a local prompt/response round trip.
 4. Integrate the embedding process and verify vector dimensions, normalization, and repeatability.
 5. Add CUDA detection and CPU fallback; verify actual backend selection on both paths.
