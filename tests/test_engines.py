@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from backend.core.engine_manager import EngineManager
@@ -82,6 +83,13 @@ class EngineTests(unittest.TestCase):
             status = engine.status()
         self.assertEqual(status.state, "partial")
         self.assertEqual(status.capabilities, ("chat",))
+
+    def test_managed_runtime_status_does_not_probe_ports_before_start(self):
+        engine = LlamaCppEngine(runtime=SimpleNamespace(selected_backend=None))
+        with patch.object(engine, "_healthy") as healthy:
+            status = engine.status()
+        self.assertEqual(status.state, "unavailable")
+        healthy.assert_not_called()
 
     def test_empty_health_response_is_not_treated_as_ready(self):
         engine = LlamaCppEngine()
