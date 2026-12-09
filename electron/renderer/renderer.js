@@ -457,7 +457,7 @@ function renderAssistantResponse(response, sources) {
     const explore = createElement('button', 'inline-explore-button', 'Explore ' + topic);
     explore.type = 'button';
     explore.addEventListener('click', () => {
-      const prompt = 'Tell me more about ' + topic + ', including practical details and any relevant cautions from my documents.';
+      const prompt = 'Expand on ' + topic + ' with additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.';
       submitChatQuestion({ preventDefault() {} }, prompt);
     });
     controls.append(explore);
