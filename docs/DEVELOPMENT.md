@@ -18,7 +18,7 @@ On Windows, the development launcher uses `py -3.12`. Set `VOKT_PYTHON` to an ex
 
 ## Current milestone
 
-M1 established the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. M2 added the provider-neutral inference contract, llama.cpp adapter, supervised CUDA/CPU servers, and pinned model acquisition; local chat and embedding inference have now been validated. M3 implements read-only extraction for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. M4 adds metadata-aware paragraph chunking, SHA-256 change detection, transactional chunk persistence, FTS5 trigger indexing, and JSONL commands for library/document management. Embedding persistence, semantic retrieval, folder monitoring, and UI integration remain future work.
+M1 established the Electron shell, secure preload bridge, JSONL backend process, per-user data paths, and initial SQLite schema. M2 added the provider-neutral inference contract, llama.cpp adapter, supervised CUDA/CPU servers, and pinned model acquisition; local chat and embedding inference have now been validated. M3 implements read-only extraction for PDF, EPUB, DOCX, TXT, Markdown, RTF, and HTML. M4 adds metadata-aware paragraph chunking, SHA-256 change detection, transactional chunk persistence, FTS5 trigger indexing, and JSONL commands for library/document management. M5 adds batched embedding generation through the selected inference provider, float32 vector persistence in SQLite, coverage reporting, and JSONL embedding commands. Semantic retrieval, folder monitoring, and UI integration remain future work.
 
 ## Tests
 
