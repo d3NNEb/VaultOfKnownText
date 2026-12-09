@@ -64,7 +64,18 @@ class LlamaCppEngine(InferenceEngine):
         try:
             with urlopen(request, timeout=self.timeout_seconds) as response:
                 result = json.loads(response.read().decode("utf-8"))
-        except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        except HTTPError as exc:
+            # Preserve the server's response body: llama.cpp often explains
+            # context/token limits, memory failures, or invalid input there.
+            try:
+                body = exc.read().decode("utf-8", errors="replace").strip()
+            except OSError:
+                body = ""
+            detail = f": {body[:2000]}" if body else ""
+            raise EngineError(
+                f"llama.cpp request failed: HTTP {exc.code} {exc.reason}{detail}"
+            ) from exc
+        except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
             raise EngineError(f"llama.cpp request failed: {exc}") from exc
         if not isinstance(result, dict):
             raise EngineError("llama.cpp returned an unexpected response format.")
