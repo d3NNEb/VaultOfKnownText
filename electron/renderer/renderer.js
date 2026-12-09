@@ -442,6 +442,25 @@ function renderChatMessages() {
     const row = createElement('article', 'chat-message ' + message.role);
     row.append(createElement('div', 'message-role', message.role === 'user' ? 'YOU' : 'VAULTOFKNOWNTEXT'));
     row.append(createElement('div', 'message-content', message.content || ''));
+    if (message.role === 'assistant' && !message.error) {
+      const topics = extractFollowUpTopics(message.content || '');
+      if (topics.length) {
+        const followUps = createElement('div', 'message-followups');
+        followUps.append(createElement('span', 'followups-label', 'CONTINUE EXPLORING'));
+        const buttons = createElement('div', 'followup-buttons');
+        for (const topic of topics) {
+          const button = createElement('button', 'followup-button', 'Explore: ' + topic);
+          button.type = 'button';
+          button.addEventListener('click', () => {
+            const prompt = 'Tell me more about ' + topic + ', including practical details and any relevant cautions from my documents.';
+            submitChatQuestion({ preventDefault() {} }, prompt);
+          });
+          buttons.append(button);
+        }
+        followUps.append(buttons);
+        row.append(followUps);
+      }
+    }
     const sources = renderChatSources(message.sources);
     if (sources) row.append(sources);
     elements.chatMessages.append(row);
@@ -457,6 +476,19 @@ function renderChatMessages() {
     elements.chatMessages.append(thinking);
   }
   elements.chatMessages.scrollTop = elements.chatMessages.scrollHeight;
+}
+
+function extractFollowUpTopics(answer) {
+  const topics = [];
+  const pattern = /^\\s*(?:[*-]|\\d+[.)])\\s+\\*\\*(.+?)\\*\\*\\s*:/gm;
+  let match;
+  while ((match = pattern.exec(answer)) !== null && topics.length < 5) {
+    const topic = match[1].trim().replace(/\\s+/g, ' ');
+    if (topic && !topics.some(item => item.toLowerCase() === topic.toLowerCase())) {
+      topics.push(topic);
+    }
+  }
+  return topics;
 }
 
 async function loadChatWorkspace() {
@@ -541,9 +573,9 @@ function startNewChat() {
   elements.chatInput.focus();
 }
 
-async function submitChatQuestion(event) {
-  event.preventDefault();
-  const question = elements.chatInput.value.trim();
+async function submitChatQuestion(event, followUpQuestion = null) {
+  if (event && typeof event.preventDefault === 'function') event.preventDefault();
+  const question = (followUpQuestion ?? elements.chatInput.value).trim();
   if (!question || chatBusy) return;
   if (!selectedLibraryId) {
     showToast('Create or select a library first.', true);
