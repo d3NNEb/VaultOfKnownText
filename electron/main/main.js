@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 
@@ -78,6 +78,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     backgroundColor: '#111827',
+    autoHideMenuBar: true,
     title: 'VaultOfKnownText',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
@@ -91,6 +92,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
   ipcMain.handle('app:get-version', () => app.getVersion());
   ipcMain.handle('backend:status', () => ({
     running: Boolean(backend && !backend.killed)
