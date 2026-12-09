@@ -592,6 +592,7 @@ async function submitChatQuestion(event) {
     elements.chatHint.textContent = engineReady
       ? 'Answers use only evidence found in this library.'
       : 'Start the local engine before asking a question.';
+    renderChatMessages();
     elements.chatInput.focus();
   }
 }
