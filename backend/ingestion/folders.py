@@ -76,6 +76,63 @@ def remove_watched_folder(database_path: Path, folder_id: int) -> bool:
         return cursor.rowcount > 0
 
 
+def register_folder_inventory(database_path: Path, folder_id: int) -> int:
+    """Quickly register discovered file metadata as queued rows without reading file contents."""
+    with connect(database_path) as connection:
+        folder = connection.execute(
+            "SELECT library_id, path, recursive FROM folders WHERE id = ? AND enabled = 1",
+            (folder_id,),
+        ).fetchone()
+    if folder is None:
+        raise ValueError(f"Watched folder {folder_id} does not exist or is disabled.")
+
+    root = Path(str(folder["path"]))
+    discovered: list[Path] = []
+
+    def on_walk_error(error: OSError) -> None:
+        raise OSError(f"Could not completely scan watched folder: {error}") from error
+
+    for current_root, directories, filenames in os.walk(
+        root, topdown=True, onerror=on_walk_error, followlinks=False
+    ):
+        if not bool(folder["recursive"]):
+            directories[:] = []
+        else:
+            directories[:] = [
+                name for name in directories
+                if not (Path(current_root) / name).is_symlink()
+            ]
+        for filename in filenames:
+            candidate = Path(current_root) / filename
+            if candidate.suffix.lower() in SUPPORTED_EXTENSIONS and not candidate.is_symlink():
+                discovered.append(candidate.resolve())
+
+    with connect(database_path) as connection:
+        for path in discovered:
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            connection.execute(
+                """
+                INSERT INTO documents(
+                    library_id, folder_id, path, filename, extension, sha256,
+                    size_bytes, modified_at, status
+                ) VALUES (?, ?, ?, ?, ?, '', ?, ?, 'queued')
+                ON CONFLICT(library_id, path) DO UPDATE SET
+                    folder_id = excluded.folder_id
+                """,
+                (
+                    int(folder["library_id"]), folder_id, str(path), path.name,
+                    path.suffix.lower(), stat.st_size,
+                    __import__("datetime").datetime.fromtimestamp(
+                        stat.st_mtime, __import__("datetime").timezone.utc
+                    ).isoformat(),
+                ),
+            )
+    return len(discovered)
+
+
 def _sync_folder(
     database_path: Path,
     folder_id: int,
@@ -147,6 +204,14 @@ def _sync_folder(
     discovered_paths = {str(path) for path in discovered}
     for path in discovered:
         try:
+            with connect(database_path) as connection:
+                connection.execute(
+                    """
+                    UPDATE documents SET status = 'processing', error_message = NULL
+                    WHERE library_id = ? AND path = ? AND folder_id = ?
+                    """,
+                    (int(folder["library_id"]), str(path), folder_id),
+                )
             result = ingest_document(database_path, int(folder["library_id"]), path)
             with connect(database_path) as connection:
                 connection.execute(
@@ -173,6 +238,14 @@ def _sync_folder(
                 else:
                     summary["pending_embeddings"] += 1
         except Exception as exc:
+            with connect(database_path) as connection:
+                connection.execute(
+                    """
+                    UPDATE documents SET status = 'error', error_message = ?
+                    WHERE library_id = ? AND path = ? AND folder_id = ?
+                    """,
+                    (str(exc), int(folder["library_id"]), str(path), folder_id),
+                )
             summary["errors"].append({"path": str(path), "error": str(exc)})
 
     # If any part of the tree could not be enumerated, preserve all existing
