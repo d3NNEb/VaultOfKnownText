@@ -12,6 +12,7 @@ from scripts.install_llama_runtime import (
     overlay_cuda_dlls,
     safe_extract,
     stage_backend,
+    verify_matching_server_binaries,
 )
 
 
@@ -57,6 +58,25 @@ class RuntimeInstallerTests(unittest.TestCase):
         archive = self.make_zip("drive.zip", {"C:/outside.txt": b"bad"})
         with self.assertRaisesRegex(RuntimeInstallError, "Unsafe ZIP entry"):
             safe_extract(archive, self.root / "extracted")
+
+    def test_rejects_cuda_archive_with_different_server_binary(self):
+        cpu_archive = self.make_zip(
+            "cpu-server.zip",
+            {"bin/llama-server.exe": b"server build A"},
+        )
+        cuda_archive = self.make_zip(
+            "cuda-server.zip",
+            {
+                "bin/llama-server.exe": b"server build B",
+                "bin/ggml-cuda.dll": b"cuda backend",
+            },
+        )
+        cpu_extract = self.root / "cpu-server"
+        cuda_extract = self.root / "cuda-server"
+        safe_extract(cpu_archive, cpu_extract)
+        safe_extract(cuda_archive, cuda_extract)
+        with self.assertRaisesRegex(RuntimeInstallError, "different llama-server"):
+            verify_matching_server_binaries(cpu_extract, cuda_extract)
 
     def test_cuda_backend_archive_is_overlaid_on_cpu_server_distribution(self):
         archive = self.make_zip(
