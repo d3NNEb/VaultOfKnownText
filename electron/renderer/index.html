@@ -10,33 +10,118 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark">V</span><span>VaultOfKnownText</span></div>
-      <div class="sidebar-section">
-        <div class="section-heading">WORKSPACE</div>
-        <button class="nav-item active" type="button"><span>◈</span> Ask your vault</button>
-        <button class="nav-item" type="button" disabled><span>▤</span> Document library <small>Coming soon</small></button>
-        <button class="nav-item" type="button" disabled><span>⌕</span> Sources <small>Coming soon</small></button>
+      <div class="brand">
+        <span class="brand-mark">V</span>
+        <span>VaultOfKnownText</span>
       </div>
+
+      <div class="workspace-picker">
+        <label for="library-select">CURRENT LIBRARY</label>
+        <select id="library-select" disabled>
+          <option value="">Loading libraries…</option>
+        </select>
+        <button id="new-library-button" class="subtle-button" type="button">＋ New library</button>
+      </div>
+
+      <nav class="sidebar-section" aria-label="Main navigation">
+        <div class="section-heading">WORKSPACE</div>
+        <button class="nav-item active" type="button" aria-current="page">
+          <span aria-hidden="true">◈</span> Overview
+        </button>
+        <div class="nav-item nav-item-muted"><span aria-hidden="true">▤</span> Documents <small>M10.2</small></div>
+        <div class="nav-item nav-item-muted"><span aria-hidden="true">⌕</span> Conversations <small>M10.3</small></div>
+      </nav>
+
       <div class="sidebar-footer">
-        <div class="status-dot"></div>
-        <div><strong id="engine-status">Starting local backend…</strong><small id="app-version">Version</small></div>
+        <span id="status-dot" class="status-dot" aria-hidden="true"></span>
+        <div>
+          <strong id="engine-status">Connecting…</strong>
+          <small id="app-version">Version —</small>
+        </div>
       </div>
     </aside>
+
     <main class="main-content">
-      <header class="topbar"><span>PRIVATE KNOWLEDGE WORKSPACE</span><span class="offline-label">● OFFLINE-FIRST</span></header>
-      <section class="welcome">
-        <div class="eyebrow">YOUR DOCUMENTS. YOUR ANSWERS.</div>
-        <h1>Your knowledge,<br><span>within reach.</span></h1>
-        <p>Ask questions across your own documents and get answers grounded in cited source passages.</p>
-        <div class="setup-card">
-          <div class="setup-icon">✦</div>
-          <div><strong>Application foundation initialized</strong><p id="backend-message">Connecting to the private local backend…</p></div>
+      <header class="topbar">
+        <div>
+          <span class="topbar-kicker">PRIVATE KNOWLEDGE WORKSPACE</span>
+          <span id="connection-label" class="connection-label">CONNECTING TO LOCAL BACKEND</span>
         </div>
-        <div class="feature-row">
-          <div><b>01</b><strong>Local by design</strong><span>Your files stay on this PC.</span></div>
-          <div><b>02</b><strong>Evidence first</strong><span>Answers cite their sources.</span></div>
-          <div><b>03</b><strong>Always yours</strong><span>No cloud account or API key.</span></div>
+        <span class="offline-label"><span aria-hidden="true">●</span> OFFLINE-FIRST</span>
+      </header>
+
+      <section class="page-content">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">YOUR DOCUMENTS. YOUR ANSWERS.</div>
+            <h1>Welcome to your vault.</h1>
+            <p class="page-description">Your private workspace for searching, understanding, and asking questions about your own documents.</p>
+          </div>
+          <button id="refresh-button" class="secondary-button" type="button">↻ Refresh</button>
         </div>
+
+        <section class="status-banner" aria-live="polite">
+          <div class="status-symbol">✦</div>
+          <div class="status-copy">
+            <strong id="backend-heading">Starting your local workspace</strong>
+            <p id="backend-message">Connecting to the private application backend…</p>
+          </div>
+        </section>
+
+        <div class="dashboard-grid">
+          <section class="panel library-panel">
+            <div class="panel-heading">
+              <div>
+                <span class="panel-eyebrow">YOUR CONTENT</span>
+                <h2>Library overview</h2>
+              </div>
+              <span class="panel-icon">▤</span>
+            </div>
+            <div class="metric-row">
+              <div class="metric">
+                <strong id="library-count">—</strong>
+                <span>Libraries</span>
+              </div>
+              <div class="metric">
+                <strong id="selected-library-name">—</strong>
+                <span>Selected library</span>
+              </div>
+            </div>
+            <p class="panel-note" id="library-note">Your indexed documents and watched folders will appear here.</p>
+          </section>
+
+          <section class="panel engine-panel">
+            <div class="panel-heading">
+              <div>
+                <span class="panel-eyebrow">ON-DEVICE AI</span>
+                <h2>Local inference engine</h2>
+              </div>
+              <span class="panel-icon">✧</span>
+            </div>
+            <div class="engine-state">
+              <span id="engine-state-dot" class="state-dot"></span>
+              <strong id="engine-state">Not started</strong>
+            </div>
+            <p class="panel-note" id="engine-detail">The local model servers start only when you ask them to.</p>
+            <button id="engine-start-button" class="primary-button" type="button" disabled>Start local engine</button>
+          </section>
+        </div>
+
+        <section class="next-step-panel">
+          <div>
+            <span class="panel-eyebrow">UP NEXT</span>
+            <h2>Your workspace is taking shape.</h2>
+            <p>Library and engine controls are connected to the real local backend. Document management and grounded chat are the next milestones.</p>
+          </div>
+          <div class="milestone-list">
+            <div class="milestone complete"><span>✓</span><div><strong>Backend foundation</strong><small>Complete</small></div></div>
+            <div class="milestone complete"><span>✓</span><div><strong>Application shell</strong><small>In progress</small></div></div>
+            <div class="milestone"><span>02</span><div><strong>Document library</strong><small>Next milestone</small></div></div>
+            <div class="milestone"><span>03</span><div><strong>Ask your vault</strong><small>Coming after library</small></div></div>
+          </div>
+        </section>
+
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
       </section>
     </main>
   </div>
