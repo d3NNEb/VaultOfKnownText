@@ -89,3 +89,28 @@ it is atomically moved into the per-user application data directory:
 A verified existing model is not downloaded again. A checksum mismatch is
 discarded and never installed. No model download is performed during normal
 application startup.
+
+## Stage the private Python runtime for packaging
+
+The packaged Electron main process launches a private interpreter at
+`resources/runtime/python/python.exe`; it does not use the user's installed
+Python. The pinned embeddable Python 3.14.11 x64 archive and its SHA-256 are
+recorded in `runtime/python-lock.json`.
+
+On a Windows x64 build machine with the exact Python 3.14.11 interpreter
+installed, run:
+
+```powershell
+npm run python:stage
+```
+
+The staging script verifies the official archive size and SHA-256, extracts it
+under the git-ignored `runtime/python` directory, installs the pinned backend
+requirements into its private `Lib/site-packages`, configures the embedded
+module search path, and runs an import smoke test. The staged directory is
+included by the existing electron-builder `extraResources` rule.
+
+Python 3.14.11 is used for the packaged interpreter; the existing developer
+workflow and backend unit tests may continue to use Python 3.12. Do not treat
+the packaged runtime as validated until the Windows CI staging job and a
+packaged-app smoke test both pass.
