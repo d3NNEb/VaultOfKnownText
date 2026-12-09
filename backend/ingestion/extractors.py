@@ -234,7 +234,13 @@ def _extract_epub(path: Path) -> tuple[str, tuple[ExtractedBlock, ...]]:
                     continue
                 html = archive.read(item_path).decode("utf-8", errors="replace")
                 chapter_title, chapter_blocks = _extract_html(html)
-                chapter = chapter_title or Path(item_path).stem
+                # EPUB XHTML often has no <title>; use its first extracted
+                # heading as the chapter title before falling back to filename.
+                first_heading = next(
+                    (block.heading for block in chapter_blocks if block.heading),
+                    None,
+                )
+                chapter = chapter_title or first_heading or Path(item_path).stem
                 blocks.extend(
                     ExtractedBlock(b.text, b.heading, chapter=chapter)
                     for b in chapter_blocks
