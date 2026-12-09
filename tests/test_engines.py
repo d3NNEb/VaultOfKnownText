@@ -59,6 +59,22 @@ class EngineTests(unittest.TestCase):
             answer = engine.chat([{"role": "user", "content": "Question?"}])
         self.assertEqual(answer, "The answer.")
         self.assertEqual(request.call_args.args[1], "/v1/chat/completions")
+        self.assertEqual(request.call_args.args[2]["reasoning_effort"], "none")
+        self.assertFalse(request.call_args.args[2]["stream"])
+
+    def test_chat_rejects_empty_assistant_content(self):
+        engine = LlamaCppEngine()
+        with patch.object(engine, "_request", return_value={
+            "choices": [{
+                "message": {"content": "", "reasoning_content": "internal reasoning"},
+                "finish_reason": "length",
+            }]
+        }):
+            with self.assertRaisesRegex(
+                EngineError,
+                "empty assistant content.*finish_reason='length'.*reasoning content was present",
+            ):
+                engine.chat([{"role": "user", "content": "Question?"}])
 
     def test_embedding_vectors_are_returned_in_input_order(self):
         engine = LlamaCppEngine()
