@@ -11,6 +11,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import ssl
 import tempfile
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -25,6 +26,32 @@ CUDA_DLL_PATTERN = re.compile(r"^(?:cudart64_|cublas64_|cublasLt64_)[^/\\]+\.dll
 
 class RuntimeInstallError(RuntimeError):
     """Raised when a pinned runtime cannot be safely installed."""
+
+
+def build_download_ssl_context() -> ssl.SSLContext:
+    """Use Windows' trusted root store in addition to Python's default roots."""
+    context = ssl.create_default_context()
+    if os.name != "nt":
+        return context
+
+    enum_certificates = getattr(ssl, "enum_certificates", None)
+    der_to_pem = getattr(ssl, "DER_cert_to_PEM_cert", None)
+    if enum_certificates is None or der_to_pem is None:
+        return context
+
+    roots: list[str] = []
+    try:
+        for certificate, encoding, trust in enum_certificates("ROOT"):
+            if encoding == "x509_asn" and (trust is True or "1.3.6.1.5.5.7.3.1" in trust):
+                roots.append(der_to_pem(certificate))
+    except OSError:
+        # Keep the standard verified Python trust configuration if Windows
+        # does not allow reading its root store.
+        return context
+
+    if roots:
+        context.load_verify_locations(cadata="".join(roots))
+    return context
 
 
 def sha256_file(path: Path) -> str:
@@ -56,7 +83,7 @@ def download_verified(asset: dict[str, str], cache_dir: Path) -> Path:
     digest = hashlib.sha256()
     request = Request(url, headers={"User-Agent": "VaultOfKnownText-runtime-installer/1.0"})
     try:
-        with urlopen(request, timeout=60) as response, temporary.open("wb") as output:
+        with urlopen(request, timeout=60, context=build_download_ssl_context()) as response, temporary.open("wb") as output:
             while True:
                 chunk = response.read(CHUNK_SIZE)
                 if not chunk:
