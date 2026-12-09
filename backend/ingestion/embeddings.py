@@ -73,12 +73,23 @@ def embed_document(
             chapter=row["chapter"],
         )
         if callable(token_counter):
-            prepared_chunks.extend(split_chunk_by_token_limit(
-                chunk,
-                token_counter,
-                max_tokens=max_tokens,
-                overlap_words=overlap_words,
-            ))
+            original_token_count = token_counter(chunk.text)
+            if original_token_count is None:
+                # Providers without tokenizer support use the conservative
+                # ingestion word limit and retain their existing chunking.
+                prepared_chunks.append(chunk)
+            else:
+                def count_candidate(text: str) -> int:
+                    if text == chunk.text:
+                        return original_token_count
+                    return token_counter(text)
+
+                prepared_chunks.extend(split_chunk_by_token_limit(
+                    chunk,
+                    count_candidate,
+                    max_tokens=max_tokens,
+                    overlap_words=overlap_words,
+                ))
         else:
             prepared_chunks.append(chunk)
 
