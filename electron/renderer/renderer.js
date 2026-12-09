@@ -480,7 +480,7 @@ function renderChatMessages() {
 
 function extractFollowUpTopics(answer) {
   const topics = [];
-  const pattern = /^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?)\*\*\s*:/gm;
+  const pattern = /^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?):?\*\*/gm;
   let match;
   while ((match = pattern.exec(answer)) !== null && topics.length < 5) {
     const topic = match[1].trim().replace(/\s+/g, ' ');
