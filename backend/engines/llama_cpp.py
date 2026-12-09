@@ -78,6 +78,13 @@ class LlamaCppEngine(InferenceEngine):
             return False
 
     def status(self) -> EngineStatus:
+        if self.runtime is not None and self.runtime.selected_backend is None:
+            return EngineStatus(
+                self.provider_id,
+                "unavailable",
+                "The managed llama.cpp runtime has not been started.",
+                (),
+            )
         chat_ready = self._healthy(self.chat_url)
         embedding_ready = self._healthy(self.embedding_url)
         if chat_ready and embedding_ready:
