@@ -74,9 +74,7 @@ class FolderSyncTests(unittest.TestCase):
         self.assertEqual(discovered, 2)
         with connect(self.database_path) as connection:
             rows = connection.execute(
-                "SELECT filename, status, chunk_count FROM documents "
-                "LEFT JOIN (SELECT document_id, COUNT(*) AS chunk_count FROM chunks GROUP BY document_id) "
-                "USING(document_id) ORDER BY filename"
+                "SELECT filename, status FROM documents ORDER BY filename"
             ).fetchall()
         self.assertEqual(len(rows), 2)
         self.assertTrue(all(row["status"] == "queued" for row in rows))
