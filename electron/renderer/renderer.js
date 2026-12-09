@@ -425,18 +425,37 @@ function renderSourceCard(source) {
   return card;
 }
 
-function renderAssistantParagraph(paragraph, sources) {
-  const container = createElement('div', 'answer-paragraph');
-  const citationPattern = /\[S(\d+)\]/g;
+function renderAssistantResponse(response, sources) {
+  const block = createElement('section', 'answer-response');
+  const body = createElement('div', 'answer-paragraph');
+  const citationPattern = /\\[S(\\d+)\\]/g;
+  const sourceIds = [];
   let lastIndex = 0;
   let match;
-  while ((match = citationPattern.exec(paragraph)) !== null) {
-    if (match.index > lastIndex) container.append(document.createTextNode(paragraph.slice(lastIndex, match.index)));
+
+  while ((match = citationPattern.exec(response)) !== null) {
+    if (match.index > lastIndex) {
+      body.append(document.createTextNode(response.slice(lastIndex, match.index)));
+    }
     const sourceId = 'S' + match[1];
-    const source = (sources || []).find(item => item.source_id === sourceId);
-    if (source) {
-      const group = createElement('span', 'inline-source-group');
-      const toggle = createElement('button', 'inline-source-button', 'Sources');
+    if (!sourceIds.includes(sourceId)) sourceIds.push(sourceId);
+    lastIndex = citationPattern.lastIndex;
+  }
+  if (lastIndex < response.length) {
+    body.append(document.createTextNode(response.slice(lastIndex)));
+  }
+  block.append(body);
+
+  const controls = createElement('div', 'answer-controls');
+  const resolvedSources = sourceIds
+    .map(sourceId => (sources || []).find(item => item.source_id === sourceId))
+    .filter(Boolean);
+
+  if (resolvedSources.length) {
+    resolvedSources.forEach((source, index) => {
+      const group = createElement('div', 'inline-source-group');
+      const label = resolvedSources.length > 1 ? 'Source ' + (index + 1) : 'Source';
+      const toggle = createElement('button', 'inline-source-button', label);
       toggle.type = 'button';
       toggle.setAttribute('aria-expanded', 'false');
       const card = renderSourceCard(source);
@@ -446,31 +465,62 @@ function renderAssistantParagraph(paragraph, sources) {
         toggle.setAttribute('aria-expanded', String(!card.hidden));
       });
       group.append(toggle, card);
-      container.append(group);
-    }
-    lastIndex = citationPattern.lastIndex;
+      controls.append(group);
+    });
   }
-  if (lastIndex < paragraph.length) container.append(document.createTextNode(paragraph.slice(lastIndex)));
 
-  const topicMatch = paragraph.match(/^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?):?\*\*/);
+  const topicMatch = response.match(/^\\s*(?:[*-]|\\d+[.)])\\s+\\*\\*(.+?):?\\*\\*/);
   if (topicMatch) {
-    const topic = topicMatch[1].trim().replace(/\s+/g, ' ');
+    const topic = topicMatch[1].trim().replace(/\\s+/g, ' ');
     const explore = createElement('button', 'inline-explore-button', 'Explore ' + topic);
     explore.type = 'button';
     explore.addEventListener('click', () => {
       const prompt = 'Tell me more about ' + topic + ', including practical details and any relevant cautions from my documents.';
       submitChatQuestion({ preventDefault() {} }, prompt);
     });
-    container.append(explore);
+    controls.append(explore);
   }
-  return container;
+
+  const divider = document.createElement('hr');
+  divider.className = 'answer-divider';
+  block.append(divider);
+  if (controls.childNodes.length) block.append(controls);
+  return block;
 }
 
 function renderAssistantContent(message) {
   const content = createElement('div', 'message-content assistant-content');
-  const paragraphs = String(message.content || '').split(/\n\s*\n/);
-  for (const paragraph of paragraphs) {
-    if (paragraph.trim()) content.append(renderAssistantParagraph(paragraph, message.sources));
+  const lines = String(message.content || '').split(/\\r?\\n/);
+  const responses = [];
+  let current = [];
+
+  const isBullet = line => /^\\s*(?:[*-]|\\d+[.)])\\s+/.test(line);
+  const isSectionHeading = line => /^\\s*\\*\\*[^*]+\\*\\*\\s*:?[ \\t]*$/.test(line);
+
+  const flush = () => {
+    const response = current.join('\\n').trim();
+    if (response) responses.push(response);
+    current = [];
+  };
+
+  for (const line of lines) {
+    if (isBullet(line)) {
+      flush();
+      current.push(line);
+    } else if (isSectionHeading(line) && current.length) {
+      flush();
+      current.push(line);
+      flush();
+    } else if (!line.trim()) {
+      if (current.length) flush();
+    } else {
+      current.push(line);
+    }
+  }
+  flush();
+
+  for (const response of responses) {
+    content.append(renderAssistantResponse(response, message.sources));
   }
   return content;
 }
