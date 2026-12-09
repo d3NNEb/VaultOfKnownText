@@ -61,6 +61,7 @@ let backendReady = false;
 let engineReady = false;
 let startupInProgress = false;
 let documentsLoadInProgress = false;
+let documentsSyncActive = false;
 let toastTimer;
 let libraryDialogMode = null;
 let libraryDialogLibraryId = null;
@@ -776,6 +777,8 @@ async function loadDocumentsWorkspace() {
     if (documents.library_id !== selectedLibraryId || requestedLibraryId !== selectedLibraryId) return;
     renderDocuments(Array.isArray(documents.documents) ? documents.documents : []);
     renderFolders(Array.isArray(folders.folders) ? folders.folders : [], syncStatus);
+    documentsSyncActive = Boolean(syncStatus.active_folder_id) ||
+      (Array.isArray(syncStatus.queued_folder_ids) && syncStatus.queued_folder_ids.length > 0);
   } catch (error) {
     showToast(error.message, true);
   } finally {
@@ -1021,7 +1024,7 @@ elements.deleteLibrary.addEventListener('click', deleteCurrentLibrary);
 initialize();
 
 setInterval(() => {
-  if (!elements.documentsPage.hidden && backendReady && selectedLibraryId) {
+  if (!elements.documentsPage.hidden && backendReady && selectedLibraryId && documentsSyncActive) {
     loadDocumentsWorkspace();
   }
 }, 2500);
