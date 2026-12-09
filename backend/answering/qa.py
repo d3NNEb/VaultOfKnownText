@@ -81,7 +81,7 @@ def _source_from_result(index: int, result: SearchResult) -> AnswerSource:
     )
 
 
-def _build_messages(question: str, sources: tuple[AnswerSource, ...]) -> list[dict[str, str]]:
+def _build_messages(\n    question: str,\n    sources: tuple[AnswerSource, ...],\n    history: tuple[dict[str, str], ...] = (),\n) -> list[dict[str, str]]:
     source_text = "\n\n".join(
         f"[{source.source_id}] Document: {source.filename}\n"
         f"Path: {source.path}\n"
@@ -107,7 +107,7 @@ def _build_messages(question: str, sources: tuple[AnswerSource, ...]) -> list[di
         "Retrieved source passages:\n"
         f"{source_text if source_text else '(No relevant passages were retrieved.)'}"
     )
-    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    return [\n        {"role": "system", "content": system},\n        *[dict(item) for item in history],\n        {"role": "user", "content": user},\n    ]
 
 
 def _validate_answer(answer: str, sources: tuple[AnswerSource, ...]) -> tuple[str, tuple[AnswerSource, ...], bool]:
@@ -155,7 +155,7 @@ def answer_question(
 
     with connect(database_path) as connection:
         existing = connection.execute(
-            "SELECT id FROM conversations WHERE id = ?", (conversation_id,)
+            "SELECT id, library_id FROM conversations WHERE id = ?", (conversation_id,)
         ).fetchone()
         if existing is None:
             if conversation_id != conversation_id.strip():
