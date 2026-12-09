@@ -113,6 +113,7 @@ class FolderWatcher:
             finally:
                 with self._condition:
                     self._active_folder_id = None
+                    next_poll = time.monotonic() + self._interval_seconds
                     self._condition.notify_all()
 
     def stop(self) -> dict[str, Any]:
