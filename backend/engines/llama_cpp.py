@@ -149,6 +149,19 @@ class LlamaCppEngine(InferenceEngine):
             raise EngineError(f"llama.cpp returned empty assistant content ({detail}).")
         return content
 
+    def count_tokens(self, text: str) -> int:
+        """Count text with the embedding model tokenizer, including a special token."""
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("text must be a non-blank string.")
+        result = self._request(self.embedding_url, "/tokenize", {
+            "content": text,
+            "add_special": True,
+        })
+        tokens = result.get("tokens")
+        if not isinstance(tokens, list):
+            raise EngineError("llama.cpp tokenizer response did not contain a token list.")
+        return len(tokens)
+
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts or any(not isinstance(item, str) or not item.strip() for item in texts):
             raise ValueError("texts must be a non-empty list of non-blank strings.")
