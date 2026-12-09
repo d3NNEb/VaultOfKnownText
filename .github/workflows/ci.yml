@@ -33,3 +33,13 @@ jobs:
           node --check electron/main/main.js
           node --check electron/preload/preload.js
           node --check electron/renderer/renderer.js
+
+  packaged-python-runtime:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.11"
+      - name: Stage and smoke-test private Python runtime
+        run: python scripts/stage_python_runtime.py
