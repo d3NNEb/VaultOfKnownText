@@ -1,0 +1,89 @@
+"""Tests for the pinned llama.cpp runtime acquisition tool."""
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+
+from scripts.install_llama_runtime import (
+    RuntimeInstallError,
+    overlay_cuda_dlls,
+    safe_extract,
+    stage_backend,
+)
+
+
+class RuntimeInstallerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def make_zip(self, name: str, entries: dict[str, bytes]) -> Path:
+        archive = self.root / name
+        with zipfile.ZipFile(archive, "w") as bundle:
+            for entry_name, content in entries.items():
+                bundle.writestr(entry_name, content)
+        return archive
+
+    def test_extracts_valid_archive_and_stages_server_directory(self):
+        archive = self.make_zip(
+            "cpu.zip",
+            {
+                "build/bin/Release/llama-server.exe": b"exe",
+                "build/bin/Release/ggml-cpu.dll": b"backend",
+                "build/bin/Release/LICENSE": b"license",
+            },
+        )
+        extracted = self.root / "extracted"
+        safe_extract(archive, extracted)
+        destination = self.root / "staged"
+        executable = stage_backend(extracted, destination)
+        self.assertEqual(executable.read_bytes(), b"exe")
+        self.assertEqual((destination / "ggml-cpu.dll").read_bytes(), b"backend")
+        self.assertEqual((destination / "LICENSE").read_bytes(), b"license")
+
+    def test_rejects_parent_directory_traversal(self):
+        archive = self.make_zip("unsafe.zip", {"../outside.txt": b"bad"})
+        with self.assertRaisesRegex(RuntimeInstallError, "Unsafe ZIP entry"):
+            safe_extract(archive, self.root / "extracted")
+        self.assertFalse((self.root.parent / "outside.txt").exists())
+
+    def test_rejects_windows_drive_path(self):
+        archive = self.make_zip("drive.zip", {"C:/outside.txt": b"bad"})
+        with self.assertRaisesRegex(RuntimeInstallError, "Unsafe ZIP entry"):
+            safe_extract(archive, self.root / "extracted")
+
+    def test_cuda_overlay_copies_only_expected_runtime_dlls(self):
+        archive = self.make_zip(
+            "cudart.zip",
+            {
+                "cudart64_12.dll": b"cudart",
+                "cublas64_12.dll": b"cublas",
+                "cublasLt64_12.dll": b"cublaslt",
+                "unrelated.dll": b"not copied",
+            },
+        )
+        extracted = self.root / "cudart"
+        safe_extract(archive, extracted)
+        destination = self.root / "cuda"
+        destination.mkdir()
+        count = overlay_cuda_dlls(extracted, destination)
+        self.assertEqual(count, 3)
+        self.assertTrue((destination / "cudart64_12.dll").is_file())
+        self.assertFalse((destination / "unrelated.dll").exists())
+
+    def test_rejects_cuda_archive_without_expected_runtime_dlls(self):
+        archive = self.make_zip("empty.zip", {"unrelated.dll": b"no"})
+        extracted = self.root / "empty"
+        safe_extract(archive, extracted)
+        with self.assertRaisesRegex(RuntimeInstallError, "none of the expected"):
+            overlay_cuda_dlls(extracted, self.root / "destination")
+
+
+if __name__ == "__main__":
+    unittest.main()
