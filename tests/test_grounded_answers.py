@@ -122,12 +122,31 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertEqual(len(result.sources), 1)
         self.assertFalse(result.abstained)
 
+    def test_explore_follow_up_removes_generic_intro_before_validation(self) -> None:
+        self.engine.answer = (
+            "Based on the retrieved documents, here are additional details on using "
+            "paracord for shelter construction:\n\n"
+            "Tie tarp ridgelines between trees to create a covered shelter. [S1]"
+        )
+        result = answer_question(
+            self.database,
+            self.library_id,
+            "Explore using paracord for shelter",
+            self.engine,
+            explore_follow_up=True,
+        )
+        self.assertTrue(result.answer.startswith("Tie tarp ridgelines"))
+        self.assertNotIn("Based on the retrieved documents", result.answer)
+        self.assertIn("[S1]", result.answer)
+
     def test_explore_follow_up_guidance_stays_in_system_prompt(self) -> None:
         answer_question(
             self.database, self.library_id, "Explore using paracord for shelter",
             self.engine, explore_follow_up=True,
         )
         self.assertIn("This is an Explore follow-up.", self.engine.chat_messages[0]["content"])
+        self.assertIn("Start immediately with the first new, substantive fact", self.engine.chat_messages[0]["content"])
+        self.assertIn("Do not add an introductory sentence or preamble", self.engine.chat_messages[0]["content"])
         self.assertIn("Include safety cautions only when the supplied passages", self.engine.chat_messages[0]["content"])
         self.assertIn("Explore using paracord for shelter", self.engine.chat_messages[-1]["content"])
 
