@@ -1,6 +1,6 @@
 """Stage a pinned, private Python runtime for the packaged Windows application.
 
-Run with the exact host Python version in runtime/python-lock.json:
+Run with a Windows x64 Python 3.14.x host interpreter:
     py -3.14 scripts/stage_python_runtime.py
 
 The staged runtime is build output under runtime/python/ and is git-ignored.
@@ -125,13 +125,18 @@ def safe_extract(archive: Path, destination: Path) -> None:
                 shutil.copyfileobj(source, output, length=CHUNK_SIZE)
 
 
+def host_python_matches_runtime(host_version: tuple[int, ...], runtime_version: tuple[int, ...]) -> bool:
+    """A host patch release can stage the separately pinned runtime of the same minor series."""
+    return host_version[:2] == runtime_version[:2]
+
+
 def stage(item: dict) -> None:
     expected_version = tuple(int(part) for part in item["version"].split("."))
     if sys.platform != "win32" or sys.maxsize <= 2**32:
         raise PythonRuntimeError("The private application runtime must be staged on Windows x64.")
-    if sys.version_info[:3] != expected_version:
+    if not host_python_matches_runtime(sys.version_info, expected_version):
         raise PythonRuntimeError(
-            f"Run this script with Python {item['version']} x64; "
+            f"Run this script with Python {expected_version[0]}.{expected_version[1]}.x x64; "
             f"the current interpreter is {sys.version.split()[0]}."
         )
     if not REQUIREMENTS.is_file():
