@@ -349,6 +349,9 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         question = message.get("question")
         conversation_id = message.get("conversation_id")
         limit = message.get("limit", 6)
+        knowledge_mode = message.get("knowledge_mode", "documents_only")
+        if knowledge_mode not in {"documents_only", "documents_and_general"}:
+            raise ValueError("library_ask knowledge_mode must be documents_only or documents_and_general.")
         if not isinstance(library_id, int) or isinstance(library_id, bool):
             raise ValueError("library_ask requires an integer library_id.")
         if not isinstance(question, str) or not question.strip():
@@ -366,6 +369,7 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
                 engines.engine,
                 conversation_id=conversation_id,
                 limit=limit,
+                knowledge_mode=knowledge_mode,
             )
         payload = result.to_dict()
         payload.update({
