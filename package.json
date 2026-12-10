@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "electron .",
     "start": "electron .",
-    "build": "npm run build:stage && electron-builder --win nsis-web --x64",
+    "build": "npm run build:stage && electron-builder --win nsis-web --x64 --publish never",
     "test": "node --test",
     "test:backend": "py -3.12 -m unittest discover -s tests -v",
     "runtime:install": "py -3.14 scripts/install_llama_runtime.py",
