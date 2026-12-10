@@ -20,7 +20,7 @@ VaultOfKnownText turns your documents into a searchable, conversational knowledg
 - **GPU acceleration and CPU support** — the runtime includes CUDA and CPU builds; CUDA is preferred when available.
 - **Source-file safety** — indexing reads source files. Removing an indexed document or library does not delete original files.
 
-## Fully offline operation
+## Offline operation after setup
 
 The Windows installer includes the application, a private Python runtime, and its backend dependencies. The larger llama.cpp inference runtimes and GGUF model weights are downloaded automatically the first time you launch the app.
 
