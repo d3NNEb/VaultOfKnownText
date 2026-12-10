@@ -306,7 +306,7 @@ def install_models(
     installed: list[Path] = []
     for model in plan:
         print(f"\nModel: {model['id']} | role: {model['role']} | license: {model['license']}")
-        installed.append(_download_one(model, opener=opener, progress=progress))
+        installed.append(_download_one(model, opener=opener, progress=progress, progress_callback=progress_callback))
     return installed
 
 
