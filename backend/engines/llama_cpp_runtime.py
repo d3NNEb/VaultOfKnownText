@@ -76,6 +76,13 @@ class LlamaCppRuntime:
         if generation_relative.is_absolute() or embedding_relative.is_absolute():
             raise LlamaCppRuntimeError("Model manifest artifact paths must be relative.")
         data_root = ensure_app_directories()["root"]
+        # Packaged builds keep large runtime binaries in the writable per-user
+        # data directory; development builds may still use staged resources.
+        user_runtime_dir = data_root / "runtime"
+        if not (runtime_dir / "cuda" / "llama-server.exe").is_file() and (
+            user_runtime_dir / "cuda" / "llama-server.exe"
+        ).is_file():
+            runtime_dir = user_runtime_dir
         resource_root_resolved = resource_root.resolve()
         data_root_resolved = data_root.resolve()
 
