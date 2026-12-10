@@ -25,6 +25,7 @@ const elements = {
   chatPage: document.getElementById('chat-page'),
   conversationList: document.getElementById('conversation-list'),
   newChat: document.getElementById('new-chat-button'),
+  knowledgeModeSelect: document.getElementById('knowledge-mode-select'),
   chatEmpty: document.getElementById('chat-empty'),
   chatMessages: document.getElementById('chat-messages'),
   chatForm: document.getElementById('chat-form'),
@@ -75,6 +76,15 @@ let confirmDialogResolver = null;
 let activeConversationId = null;
 let activeChatMessages = [];
 let chatBusy = false;
+let knowledgeMode = (() => {
+  try {
+    const saved = localStorage.getItem('vokt.knowledgeMode');
+    return saved === 'documents_only' || saved === 'documents_and_general'
+      ? saved : 'documents_and_general';
+  } catch {
+    return 'documents_and_general';
+  }
+})();
 
 function showToast(message, isError = false) {
   elements.toast.textContent = message;
@@ -147,7 +157,9 @@ function updateEngine(event) {
   elements.chatSend.disabled = !selectedLibraryId || !engineReady || chatBusy;
   elements.chatHint.textContent = !selectedLibraryId
     ? 'Create or select a library to begin.'
-    : 'Answers use only evidence found in this library.';
+    : knowledgeMode === 'documents_only'
+      ? 'Answers use only evidence found in this library.'
+      : 'Answers distinguish your documents from the AI model’s general knowledge.';
 }
 
 function showPage(page) {
@@ -202,7 +214,9 @@ function renderLibraries() {
   elements.chatSend.disabled = !selected || !engineReady || chatBusy;
   elements.chatHint.textContent = !selected
     ? 'Create or select a library to begin.'
-    : 'Answers use only evidence found in this library.';
+    : knowledgeMode === 'documents_only'
+      ? 'Answers use only evidence found in this library.'
+      : 'Answers distinguish your documents from the AI model’s general knowledge.';
   const hasLibrary = Boolean(selected);
   for (const control of [elements.addDocuments, elements.addFolder, elements.overviewAddDocuments, elements.overviewAddFolder, elements.renameLibrary, elements.deleteLibrary]) {
     control.disabled = !hasLibrary;
@@ -612,6 +626,19 @@ function startNewChat() {
   elements.chatInput.focus();
 }
 
+function updateKnowledgeMode() {
+  knowledgeMode = elements.knowledgeModeSelect.value === 'documents_only'
+    ? 'documents_only' : 'documents_and_general';
+  try {
+    localStorage.setItem('vokt.knowledgeMode', knowledgeMode);
+  } catch {
+    // The selected mode remains active for this session if storage is unavailable.
+  }
+  elements.chatHint.textContent = knowledgeMode === 'documents_only'
+    ? 'Answers use only evidence found in this library.'
+    : 'Answers distinguish your documents from the AI model’s general knowledge.';
+}
+
 async function submitChatQuestion(event, followUpQuestion = null) {
   if (event && typeof event.preventDefault === 'function') event.preventDefault();
   const question = (followUpQuestion ?? elements.chatInput.value).trim();
@@ -628,7 +655,9 @@ async function submitChatQuestion(event, followUpQuestion = null) {
   elements.chatInput.disabled = true;
   elements.chatSend.disabled = true;
   elements.chatSend.textContent = 'Thinking…';
-  elements.chatHint.textContent = 'Searching your library and preparing a grounded answer…';
+  elements.chatHint.textContent = knowledgeMode === 'documents_only'
+    ? 'Searching your library and preparing a grounded answer…'
+    : 'Searching your library and preparing an answer with clearly separated knowledge sources…';
   activeChatMessages.push({ role: 'user', content: question, sources: [] });
   renderChatMessages();
   elements.chatInput.value = '';
@@ -636,6 +665,7 @@ async function submitChatQuestion(event, followUpQuestion = null) {
     const response = await sendRequest('library_ask', {
       library_id: selectedLibraryId,
       question,
+      knowledge_mode: knowledgeMode,
       ...(activeConversationId ? { conversation_id: activeConversationId } : {})
     }, 'library_answer', 300000);
     activeConversationId = response.conversation_id;
@@ -660,7 +690,9 @@ async function submitChatQuestion(event, followUpQuestion = null) {
     elements.chatInput.disabled = false;
     elements.chatSend.disabled = !selectedLibraryId || !engineReady;
     elements.chatSend.textContent = 'Send question';
-    elements.chatHint.textContent = 'Answers use only evidence found in this library.';
+    elements.chatHint.textContent = knowledgeMode === 'documents_only'
+      ? 'Answers use only evidence found in this library.'
+      : 'Answers distinguish your documents from the AI model’s general knowledge.';
     renderChatMessages();
     elements.chatInput.focus();
   }
@@ -1048,6 +1080,8 @@ elements.navOverview.addEventListener('click', () => showPage('overview'));
 elements.navDocuments.addEventListener('click', () => showPage('documents'));
 elements.navChat.addEventListener('click', () => showPage('chat'));
 elements.newChat.addEventListener('click', startNewChat);
+elements.knowledgeModeSelect.value = knowledgeMode;
+elements.knowledgeModeSelect.addEventListener('change', updateKnowledgeMode);
 elements.chatForm.addEventListener('submit', submitChatQuestion);
 elements.chatInput.addEventListener('keydown', event => {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
