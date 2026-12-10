@@ -135,7 +135,7 @@ See [Development](docs/DEVELOPMENT.md) for detailed build steps and [Architectur
     py -3.12 -m unittest discover -s tests -v
     npm test
 
-The Python suite covers backend behavior. GitHub Actions also runs JavaScript checks and packaged Python-runtime staging. The Node test command currently reports zero Node test cases; it should not be interpreted as a substitute for the backend suite.
+The Python suite covers backend behavior. GitHub Actions also runs JavaScript syntax checks, stages and smoke-tests the private Python bootstrap, and builds the lightweight Windows installer. The Node test command currently reports zero Node test cases; it should not be interpreted as a substitute for the backend suite.
 
 ## Repository layout
 
