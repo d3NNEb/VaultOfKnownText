@@ -15,7 +15,7 @@
 ## First-launch setup lifecycle
 
 1. Electron opens the startup screen and does not start the Python backend yet.
-2. The main process verifies the Python bootstrap ZIP against its generated size/SHA-256 manifest and extracts it under %LOCALAPPDATA%\\VaultOfKnownText\\runtime\\python.
+2. The main process verifies the Python bootstrap ZIP against its generated size/SHA-256 manifest and extracts it under %LOCALAPPDATA%\VaultOfKnownText\runtime\python.
 3. The embedded Python path configuration is updated to import the packaged backend and setup scripts; an import smoke test validates the private interpreter and extraction dependencies.
 4. The first-run setup process downloads the pinned llama.cpp CUDA archive, CUDA support DLL archive, and CPU fallback archive. Each archive is verified before safe extraction and installation under the per-user runtime directory.
 5. The setup process downloads the pinned generation and embedding GGUF files into the per-user model directory. Existing verified files are reused; interrupted model/runtime downloads retain partial data for supported resume.
