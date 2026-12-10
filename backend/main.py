@@ -25,6 +25,7 @@ from backend.ingestion.service import (
     create_library,
     delete_library,
     delete_document,
+    clear_document_exclusion,
     rename_library,
     ingest_document,
 )
@@ -203,6 +204,7 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         max_words = int(message.get("max_words", 450))
         overlap_words = int(message.get("overlap_words", 60))
         paths = ensure_app_directories()
+        clear_document_exclusion(paths["database"], library_id, source_path)
         result = ingest_document(
             paths["database"],
             library_id,
@@ -210,13 +212,46 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
             max_words=max_words,
             overlap_words=overlap_words,
         )
+        embedded_chunks = 0
+        embedding_error = None
+        embedding_ready = False
+        embedding_complete = get_embedding_status(paths["database"], result.document_id)["complete"]
+        try:
+            with engines.operation_lock:
+                engine_status = engines.engine.status()
+                embedding_ready = engine_status.state == "ready" and "embeddings" in engine_status.capabilities
+                if embedding_ready and not embedding_complete:
+                    embedded = embed_document(paths["database"], result.document_id, engines.engine)
+                    embedded_chunks = embedded.embedded_chunks
+                    embedding_complete = True
+            with connect(paths["database"]) as connection:
+                if embedding_complete:
+                    connection.execute(
+                        "UPDATE documents SET status = 'indexed', error_message = NULL WHERE id = ?",
+                        (result.document_id,),
+                    )
+                else:
+                    connection.execute(
+                        "UPDATE documents SET status = 'queued', error_message = NULL WHERE id = ?",
+                        (result.document_id,),
+                    )
+        except Exception as exc:
+            embedding_error = str(exc)
+            with connect(paths["database"]) as connection:
+                connection.execute(
+                    "UPDATE documents SET status = 'error', error_message = ? WHERE id = ?",
+                    (embedding_error, result.document_id),
+                )
         emit({
             "type": "document_ingested",
             "request_id": message.get("request_id"),
             "document_id": result.document_id,
-            "status": result.status,
+            "status": "error" if embedding_error else result.status,
             "chunk_count": result.chunk_count,
             "sha256": result.sha256,
+            "embedded_chunks": embedded_chunks,
+            "embedding_error": embedding_error,
+            "queued": not embedding_complete and embedding_error is None,
         })
     elif message_type == "document_embed":
         document_id = message.get("document_id")
@@ -359,9 +394,43 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
     elif message_type == "engine_start":
         engines.start()
         paths = ensure_app_directories()
+        # Resume pending standalone documents added while the engine was unavailable.
+        with connect(paths["database"]) as connection:
+            pending_documents = [
+                int(row["id"]) for row in connection.execute(
+                    """
+                    SELECT d.id
+                    FROM documents d
+                    WHERE d.folder_id IS NULL
+                      AND d.status IN ('queued', 'indexed')
+                      AND (SELECT COUNT(*) FROM chunks c WHERE c.document_id = d.id)
+                          > (SELECT COUNT(*) FROM embeddings e
+                             JOIN chunks ec ON ec.id = e.chunk_id
+                             WHERE ec.document_id = d.id)
+                    ORDER BY d.id
+                    """
+                ).fetchall()
+            ]
+        for document_id in pending_documents:
+            try:
+                with engines.operation_lock:
+                    embed_document(paths["database"], document_id, engines.engine)
+                with connect(paths["database"]) as connection:
+                    connection.execute(
+                        "UPDATE documents SET status = 'indexed', error_message = NULL WHERE id = ?",
+                        (document_id,),
+                    )
+            except Exception as exc:
+                with connect(paths["database"]) as connection:
+                    connection.execute(
+                        "UPDATE documents SET status = 'error', error_message = ? WHERE id = ?",
+                        (str(exc), document_id),
+                    )
         for folder in list_watched_folders(paths["database"]):
             register_folder_inventory(paths["database"], int(folder["id"]))
         watcher.start()
+        for folder in list_watched_folders(paths["database"]):
+            watcher.request_sync(int(folder["id"]))
         with engines.operation_lock:
             status = engines.engine.status()
         emit({

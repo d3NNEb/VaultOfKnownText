@@ -714,12 +714,6 @@ function renderDocuments(documents) {
       retry.addEventListener('click', () => syncFolder(documentInfo.folder_id, retry));
       actions.append(retry);
     }
-    if (chunks > 0 && embedded !== chunks && engineReady && documentInfo.status === 'indexed') {
-      const embed = createElement('button', 'small-button', 'Generate embeddings');
-      embed.type = 'button';
-      embed.addEventListener('click', () => embedDocument(documentInfo.id, embed));
-      actions.append(embed);
-    }
     const remove = createElement('button', 'small-button danger', 'Remove');
     remove.type = 'button';
     remove.addEventListener('click', () => removeDocument(documentInfo));
@@ -828,24 +822,25 @@ async function addDocuments() {
     const paths = await window.vault.pickDocuments();
     if (!paths || !paths.length) return;
     let indexed = 0;
+    let queued = 0;
     let failed = 0;
     for (const path of paths) {
       try {
         const result = await sendRequest('document_ingest', {
           library_id: selectedLibraryId, path
-        }, 'document_ingested', 180000);
+        }, 'document_ingested', 300000);
+        if (result.embedding_error) throw new Error(result.embedding_error);
         indexed += 1;
-        if (engineReady) {
-          await sendRequest('document_embed', { document_id: result.document_id }, 'document_embedded', 180000);
-        }
+        if (result.queued) queued += 1;
       } catch (error) {
         failed += 1;
-        showToast('Could not index ' + path.split(/[\\/]/).pop() + ': ' + error.message, true);
+        showToast('Could not process ' + path.split(/[\\/]/).pop() + ': ' + error.message, true);
       }
     }
     await loadDocumentsWorkspace();
-    if (failed) showToast(indexed + ' file(s) indexed; ' + failed + ' failed.', true);
-    else showToast(indexed + ' file(s) indexed and embedded.');
+    if (failed) showToast(indexed + ' file(s) added; ' + queued + ' queued; ' + failed + ' failed.', true);
+    else if (queued) showToast(indexed + ' file(s) added; automatic processing is queued.');
+    else showToast(indexed + ' file(s) indexed and automatically processed.');
   } catch (error) {
     showToast(error.message, true);
   }
@@ -922,19 +917,6 @@ async function removeDocument(documentInfo) {
   }
 }
 
-async function embedDocument(documentId, button) {
-  button.disabled = true;
-  button.textContent = 'Embedding…';
-  try {
-    const result = await sendRequest('document_embed', { document_id: documentId }, 'document_embedded', 180000);
-    await loadDocumentsWorkspace();
-    showToast(result.embedded_chunks + ' chunks embedded (' + result.dimensions + ' dimensions).');
-  } catch (error) {
-    showToast(error.message, true);
-    button.disabled = false;
-    button.textContent = 'Generate embeddings';
-  }
-}
 
 function showStartupError(message) {
   elements.startupHeading.textContent = 'We couldn’t start your workspace';

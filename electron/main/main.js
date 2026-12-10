@@ -1,12 +1,13 @@
 'use strict';
 
 const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const path = require('node:path');
 
 let mainWindow;
 let backend;
 let backendBuffer = '';
+let quitting = false;
 
 function backendPaths() {
   if (app.isPackaged) {
@@ -127,10 +128,48 @@ app.whenReady().then(() => {
   });
 });
 
-app.on('before-quit', () => {
-  if (backend && !backend.killed) {
-    try { sendBackend({ type: 'shutdown' }); } catch { /* process may already be exiting */ }
-    backend.kill();
+app.on('before-quit', event => {
+  if (quitting) return;
+  if (!backend || backend.killed || backend.exitCode !== null) {
+    quitting = true;
+    return;
+  }
+
+  // Let the backend stop its watcher and terminate its llama-server children.
+  event.preventDefault();
+  quitting = true;
+  const child = backend;
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    app.quit();
+  };
+  const forceStop = () => {
+    if (finished) return;
+    if (process.platform === 'win32' && child.pid) {
+      // Kill only this backend's process tree, not unrelated llama-server instances.
+      execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], error => {
+        if (error) {
+          try { child.kill(); } catch { /* already exited */ }
+        }
+        finish();
+      });
+    } else {
+      try { child.kill('SIGTERM'); } catch { /* already exited */ }
+      finish();
+    }
+  };
+  const timeout = setTimeout(forceStop, 12000);
+  child.once('exit', () => {
+    clearTimeout(timeout);
+    finish();
+  });
+  try {
+    sendBackend({ type: 'shutdown' });
+  } catch {
+    clearTimeout(timeout);
+    forceStop();
   }
 });
 

@@ -111,6 +111,16 @@ def register_folder_inventory(database_path: Path, folder_id: int) -> int:
                 discovered.append(candidate.resolve())
 
     with connect(database_path) as connection:
+        excluded = {
+            str(row["path"])
+            for row in connection.execute(
+                "SELECT path FROM excluded_documents WHERE library_id = ?",
+                (int(folder["library_id"]),),
+            ).fetchall()
+        }
+    discovered = [path for path in discovered if str(path) not in excluded]
+
+    with connect(database_path) as connection:
         for path in discovered:
             try:
                 stat = path.stat()
@@ -179,6 +189,15 @@ def _sync_folder(
                 discovered.append(candidate.resolve())
 
     discovered.sort(key=lambda item: str(item).casefold())
+    with connect(database_path) as connection:
+        excluded = {
+            str(row["path"])
+            for row in connection.execute(
+                "SELECT path FROM excluded_documents WHERE library_id = ?",
+                (int(folder["library_id"]),),
+            ).fetchall()
+        }
+    discovered = [path for path in discovered if str(path) not in excluded]
     summary: dict[str, Any] = {
         "folder_id": folder_id,
         "library_id": int(folder["library_id"]),
@@ -205,20 +224,24 @@ def _sync_folder(
     discovered_paths = {str(path) for path in discovered}
     for path in discovered:
         try:
-            with connect(database_path) as connection:
-                connection.execute(
-                    """
-                    UPDATE documents SET status = 'processing', error_message = NULL
-                    WHERE library_id = ? AND path = ? AND folder_id = ?
-                    """,
-                    (int(folder["library_id"]), str(path), folder_id),
-                )
             result = ingest_document(database_path, int(folder["library_id"]), path)
             with connect(database_path) as connection:
+                excluded = connection.execute(
+                    "SELECT 1 FROM excluded_documents WHERE library_id = ? AND path = ?",
+                    (int(folder["library_id"]), str(path)),
+                ).fetchone()
+                if excluded is not None:
+                    # A user may remove a document while this scan is running.
+                    # Respect that newer explicit choice instead of re-adding it.
+                    connection.execute(
+                        "DELETE FROM documents WHERE id = ? AND library_id = ?",
+                        (result.document_id, int(folder["library_id"])),
+                    )
+                    continue
                 connection.execute(
                     """
                     UPDATE documents
-                    SET folder_id = ?, status = 'indexed', error_message = NULL
+                    SET folder_id = ?
                     WHERE id = ? AND library_id = ?
                     """,
                     (folder_id, result.document_id, int(folder["library_id"])),
@@ -230,6 +253,11 @@ def _sync_folder(
 
             embedding_status = get_embedding_status(database_path, result.document_id)
             if not embedding_status["complete"]:
+                with connect(database_path) as connection:
+                    connection.execute(
+                        "UPDATE documents SET status = ?, error_message = NULL WHERE id = ?",
+                        ("processing" if engine_ready else "queued", result.document_id),
+                    )
                 if engine_ready:
                     lock = engine_lock if engine_lock is not None else nullcontext()
                     with lock:
@@ -239,9 +267,20 @@ def _sync_folder(
                             engine,
                             batch_size=batch_size,
                         )
+                    with connect(database_path) as connection:
+                        connection.execute(
+                            "UPDATE documents SET status = 'indexed', error_message = NULL WHERE id = ?",
+                            (result.document_id,),
+                        )
                     summary["embedded"] += 1
                 else:
                     summary["pending_embeddings"] += 1
+            elif result.status == "unchanged":
+                with connect(database_path) as connection:
+                    connection.execute(
+                        "UPDATE documents SET status = 'indexed' WHERE id = ? AND status != 'error'",
+                        (result.document_id,),
+                    )
         except Exception as exc:
             with connect(database_path) as connection:
                 connection.execute(

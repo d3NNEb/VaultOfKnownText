@@ -23,7 +23,7 @@ class DatabaseTests(unittest.TestCase):
             version = connection.execute(
                 "SELECT version FROM schema_info"
             ).fetchone()["version"]
-            self.assertEqual(version, 3)
+            self.assertEqual(version, 4)
 
     def test_schema_v1_migrates_conversations_to_library_scoping(self) -> None:
         legacy_path = Path(self.temp_dir.name) / "legacy.db"
@@ -66,7 +66,7 @@ class DatabaseTests(unittest.TestCase):
                     "PRAGMA table_info(conversations)"
                 ).fetchall()
             }
-            self.assertEqual(version, 3)
+            self.assertEqual(version, 4)
             self.assertIn("library_id", columns)
             message_source_columns = {
                 row["name"] for row in migrated.execute(

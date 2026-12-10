@@ -14,7 +14,7 @@ from backend.ingestion.folders import (
     register_folder_inventory,
     sync_folder,
 )
-from backend.ingestion.service import create_library
+from backend.ingestion.service import clear_document_exclusion, create_library, delete_document
 
 
 class FakeFolderEngine:
@@ -102,6 +102,32 @@ class FolderSyncTests(unittest.TestCase):
         self.assertEqual(second["unchanged"], 1)
         self.assertEqual(second["embedded"], 0)
         self.assertEqual(len(self.engine.calls), call_count)
+        with connect(self.database_path) as connection:
+            status = connection.execute(
+                "SELECT status FROM documents WHERE path = ?",
+                (str(source.resolve()),),
+            ).fetchone()["status"]
+        self.assertEqual(status, "indexed")
+
+    def test_removed_document_stays_excluded_until_explicitly_readded(self) -> None:
+        source = self.folder / "removed.txt"
+        source.write_text("This document is explicitly removed.", encoding="utf-8")
+        folder_id = add_watched_folder(self.database_path, self.library_id, self.folder)
+        sync_folder(self.database_path, folder_id, self.engine)
+
+        self.assertTrue(delete_document(self.database_path, self.library_id, source))
+        self.assertEqual(register_folder_inventory(self.database_path, folder_id), 0)
+        result = sync_folder(self.database_path, folder_id, self.engine)
+        self.assertEqual(result["discovered"], 0)
+        self.assertEqual(result["indexed"], 0)
+        with connect(self.database_path) as connection:
+            count = connection.execute("SELECT COUNT(*) AS count FROM documents").fetchone()["count"]
+        self.assertEqual(count, 0)
+
+        clear_document_exclusion(self.database_path, self.library_id, source)
+        self.assertEqual(register_folder_inventory(self.database_path, folder_id), 1)
+        readded = sync_folder(self.database_path, folder_id, self.engine)
+        self.assertEqual(readded["indexed"], 1)
 
     def test_modified_file_is_reindexed_and_reembedded_without_duplicate(self) -> None:
         source = self.folder / "manual.txt"
