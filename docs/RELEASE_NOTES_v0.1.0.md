@@ -30,7 +30,7 @@ After first-run setup completes, document extraction, indexing, embeddings, retr
 
 Application data is stored under:
 
-`%LOCALAPPDATA%\\VaultOfKnownText`
+`%LOCALAPPDATA%\VaultOfKnownText`
 
 Do not delete this directory when upgrading if you want to preserve local libraries, indexed documents, conversations, downloaded models, and runtime files. Original source documents remain in their original locations; removing an indexed document or deleting a library does not delete those source files.
 
