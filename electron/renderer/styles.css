@@ -192,3 +192,15 @@
 .startup-progress-label{margin-top:10px;color:#dce7f7;font-size:11px;font-weight:650;overflow-wrap:anywhere}
 .startup-progress-detail{margin-top:5px;color:#8294ab;font-size:10px}
 .startup-card .startup-progress[hidden]{display:none}
+
+
+/* Chat knowledge-mode preference and answer provenance */
+.chat-heading-actions{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.knowledge-mode-control{display:grid;gap:6px}
+.knowledge-mode-control span{font-size:9px;letter-spacing:1.1px;font-weight:700;color:#8291a8}
+.knowledge-mode-control select{height:37px;max-width:245px;border:1px solid #354761;border-radius:8px;background:#17253a;color:#dce7f7;padding:0 10px;font:inherit;font-size:11px;outline:none}
+.knowledge-mode-control select:focus{border-color:#5793e8;box-shadow:0 0 0 3px rgba(87,147,232,.16)}
+.answer-provenance{display:inline-flex;align-items:center;width:max-content;max-width:100%;margin:0 0 10px;padding:5px 8px;border-radius:5px;font-size:9px;font-weight:750;letter-spacing:.8px}
+.answer-provenance.documents{background:#173c37;color:#6ee7b7}
+.answer-provenance.general{background:#1b3150;color:#9dc4ff}
+@media(max-width:1100px){.chat-heading-actions{align-items:flex-start;flex-direction:column}.knowledge-mode-control select{max-width:100%}}

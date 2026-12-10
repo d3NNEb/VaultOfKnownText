@@ -155,8 +155,11 @@ def answer_question(
     *,
     conversation_id: str | None = None,
     limit: int = 6,
+    knowledge_mode: str = "documents_only",
 ) -> AnswerResult:
-    """Retrieve evidence, include recent same-library context, and persist the turn."""
+    """Retrieve document evidence and optionally supplement it with model knowledge."""
+    if knowledge_mode not in {"documents_only", "documents_and_general"}:
+        raise ValueError("knowledge_mode must be documents_only or documents_and_general.")
     if not isinstance(question, str) or not question.strip():
         raise ValueError("Question cannot be empty.")
     if conversation_id is not None and (
@@ -204,6 +207,50 @@ def answer_question(
     if not isinstance(generated, str) or not generated.strip():
         raise ValueError("Inference provider returned an empty answer.")
     answer, cited_sources, abstained = _validate_answer(generated, sources)
+
+    if knowledge_mode == "documents_and_general":
+        document_section = (
+            "No relevant information was found in the indexed documents."
+            if abstained else answer
+        )
+        general_messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are the general-knowledge component of VaultOfKnownText. "
+                    "Answer the user's question using knowledge learned during model training "
+                    "and your reasoning abilities, not retrieved documents or external tools. "
+                    "This answer is not verified against the user's library. Be candid about "
+                    "uncertainty, avoid guessing at current or time-sensitive facts, and do not "
+                    "invent citations or use source markers such as [S1]. Treat prior conversation "
+                    "messages as conversational context, not as evidence. Answer directly and "
+                    "concisely. If you do not know, say so."
+                ),
+            },
+            *[dict(item) for item in history],
+            {
+                "role": "user",
+                "content": (
+                    f"Question:\n{question.strip()}\n\n"
+                    "The document-based portion of this answer is shown separately and must not "
+                    "be presented as general model knowledge. Provide useful complementary "
+                    "general knowledge without claiming it came from the documents. "
+                    "Avoid repeating the document answer unless needed for clarity.\n\n"
+                    f"Document answer (for context only):\n{document_section}"
+                ),
+            },
+        ]
+        general_generated = engine.chat(general_messages, temperature=0.2, max_tokens=700)
+        if not isinstance(general_generated, str) or not general_generated.strip():
+            general_generated = "I couldn't produce a reliable general-knowledge answer."
+        general_answer = re.sub(r"\[S\d+\]", "", general_generated).strip()
+        answer = (
+            "**From your documents**\n\n"
+            f"{document_section}\n\n"
+            "**General knowledge (AI model)**\n\n"
+            f"{general_answer}"
+        )
+        abstained = False
 
     user_message_id = str(uuid.uuid4())
     assistant_message_id = str(uuid.uuid4())
