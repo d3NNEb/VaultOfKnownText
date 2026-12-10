@@ -200,7 +200,7 @@ function runSetupScript(pythonExe) {
           const event = JSON.parse(line);
           if (event.type === 'setup_progress') {
             if (event.phase === 'error') setupError = event.message || 'First-run setup failed.';
-            sendSetupEvent(event);
+            else sendSetupEvent(event);
           } else {
             sendSetupEvent({ phase: 'setup', message: line });
           }
