@@ -714,12 +714,6 @@ function renderDocuments(documents) {
       retry.addEventListener('click', () => syncFolder(documentInfo.folder_id, retry));
       actions.append(retry);
     }
-    if (chunks > 0 && embedded !== chunks && engineReady && documentInfo.status === 'indexed') {
-      const embed = createElement('button', 'small-button', 'Generate embeddings');
-      embed.type = 'button';
-      embed.addEventListener('click', () => embedDocument(documentInfo.id, embed));
-      actions.append(embed);
-    }
     const remove = createElement('button', 'small-button danger', 'Remove');
     remove.type = 'button';
     remove.addEventListener('click', () => removeDocument(documentInfo));
@@ -835,9 +829,6 @@ async function addDocuments() {
           library_id: selectedLibraryId, path
         }, 'document_ingested', 180000);
         indexed += 1;
-        if (engineReady) {
-          await sendRequest('document_embed', { document_id: result.document_id }, 'document_embedded', 180000);
-        }
       } catch (error) {
         failed += 1;
         showToast('Could not index ' + path.split(/[\\/]/).pop() + ': ' + error.message, true);
@@ -922,19 +913,6 @@ async function removeDocument(documentInfo) {
   }
 }
 
-async function embedDocument(documentId, button) {
-  button.disabled = true;
-  button.textContent = 'Embedding…';
-  try {
-    const result = await sendRequest('document_embed', { document_id: documentId }, 'document_embedded', 180000);
-    await loadDocumentsWorkspace();
-    showToast(result.embedded_chunks + ' chunks embedded (' + result.dimensions + ' dimensions).');
-  } catch (error) {
-    showToast(error.message, true);
-    button.disabled = false;
-    button.textContent = 'Generate embeddings';
-  }
-}
 
 function showStartupError(message) {
   elements.startupHeading.textContent = 'We couldn’t start your workspace';
