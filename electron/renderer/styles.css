@@ -146,7 +146,7 @@
 
 
 /* Per-response controls: each bullet gets its own divider and horizontal action row. */
-.assistant-content{display:grid;gap:28px}
+.assistant-content{display:grid;gap:44px}
 .answer-response{display:block;min-width:0}
 .answer-paragraph{white-space:pre-wrap;line-height:1.65}
 .answer-divider{border:0;border-top:1px solid #2b405a;margin:12px 0 9px}
