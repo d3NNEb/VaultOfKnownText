@@ -613,10 +613,15 @@ function renderChatMessages() {
     const previousUserMessage = message.role === 'assistant'
       ? activeChatMessages.slice(0, index).reverse().find(item => item.role === 'user')
       : null;
+    const originalUserMessage = message.role === 'assistant'
+      ? activeChatMessages.slice(0, index).reverse().find(item =>
+        item.role === 'user' && !/^\\s*explore\\s+/i.test(item.content || '')
+      ) || previousUserMessage
+      : null;
     const row = createElement('article', 'chat-message ' + message.role);
     row.append(createElement('div', 'message-role', message.role === 'user' ? 'YOU' : 'VAULTOFKNOWNTEXT'));
     row.append(message.role === 'assistant' && !message.error
-      ? renderAssistantContent(message, previousUserMessage?.content || '')
+      ? renderAssistantContent(message, originalUserMessage?.content || '')
       : createElement('div', 'message-content', message.content || ''));
     elements.chatMessages.append(row);
   }
