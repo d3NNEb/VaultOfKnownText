@@ -58,11 +58,11 @@
         "to": "models/manifest.json"
       },
       {
-        "from": "release/bootstrap/vokt-python-runtime-3.14.11-win-x64.zip",
+        "from": "build/bootstrap/vokt-python-runtime-3.14.11-win-x64.zip",
         "to": "bootstrap/vokt-python-runtime-3.14.11-win-x64.zip"
       },
       {
-        "from": "release/bootstrap/bootstrap-lock.json",
+        "from": "build/bootstrap/bootstrap-lock.json",
         "to": "bootstrap/bootstrap-lock.json"
       }
     ],
