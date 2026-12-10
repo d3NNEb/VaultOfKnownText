@@ -2,42 +2,246 @@
 
 const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
 const { spawn, execFile } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
 const path = require('node:path');
 
 let mainWindow;
 let backend;
 let backendBuffer = '';
+let setupProcess;
+let setupPromise;
 let quitting = false;
+
+function dataRoot() {
+  const localAppData = process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local');
+  return path.join(localAppData, 'VaultOfKnownText');
+}
 
 function backendPaths() {
   if (app.isPackaged) {
-    const python = process.platform === 'win32' ? 'python.exe' : 'python';
     return {
-      command: path.join(process.resourcesPath, 'runtime', 'python', python),
+      command: path.join(dataRoot(), 'runtime', 'python', 'python.exe'),
       args: ['-m', 'backend.main'],
       cwd: process.resourcesPath
     };
   }
-
   const python = process.env.VOKT_PYTHON || (process.platform === 'win32' ? 'py' : 'python3');
   return {
     command: python,
-    args: python === 'py'
-      ? ['-3.12', '-m', 'backend.main']
-      : ['-m', 'backend.main'],
+    args: python === 'py' ? ['-3.12', '-m', 'backend.main'] : ['-m', 'backend.main'],
     cwd: path.join(__dirname, '..', '..')
   };
 }
 
+function sendSetupEvent(event) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('setup:event', event);
+}
+
+function runCommand(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, {
+      windowsHide: true,
+      maxBuffer: 10 * 1024 * 1024,
+      ...options
+    }, (error, stdout, stderr) => {
+      if (error) reject(new Error((stderr || stdout || error.message).trim()));
+      else resolve({ stdout, stderr });
+    });
+  });
+}
+
+async function sha256File(filePath) {
+  const bytes = await fs.readFile(filePath);
+  return crypto.createHash('sha256').update(bytes).digest('hex');
+}
+
+async function bootstrapPython() {
+  const root = dataRoot();
+  const runtimeRoot = path.join(root, 'runtime');
+  const pythonRoot = path.join(runtimeRoot, 'python');
+  const pythonExe = path.join(pythonRoot, 'python.exe');
+  await fs.mkdir(runtimeRoot, { recursive: true });
+
+  try {
+    await fs.access(pythonExe);
+  } catch {
+    sendSetupEvent({ phase: 'python', message: 'Installing the private Python runtime…' });
+    const bootstrapRoot = path.join(process.resourcesPath, 'bootstrap');
+    const lockPath = path.join(bootstrapRoot, 'bootstrap-lock.json');
+    const lock = JSON.parse(await fs.readFile(lockPath, 'utf8'));
+    if (lock.schemaVersion !== 1 ||
+        lock.archive !== 'vokt-python-runtime-3.14.11-win-x64.zip' ||
+        !Number.isSafeInteger(lock.sizeBytes) || lock.sizeBytes <= 0 ||
+        !/^[a-f0-9]{64}$/i.test(lock.sha256 || '')) {
+      throw new Error('The bundled Python runtime integrity manifest is invalid.');
+    }
+
+    const archive = path.join(bootstrapRoot, lock.archive);
+    const stat = await fs.stat(archive);
+    if (stat.size !== lock.sizeBytes || await sha256File(archive) !== lock.sha256.toLowerCase()) {
+      throw new Error('The bundled Python runtime failed its SHA-256 integrity check.');
+    }
+
+    const extractionRoot = path.join(runtimeRoot, '.python-bootstrap');
+    await fs.rm(extractionRoot, { recursive: true, force: true });
+    await fs.mkdir(extractionRoot, { recursive: true });
+    const command = 'Expand-Archive -LiteralPath $env:VOKT_BOOTSTRAP_ARCHIVE -DestinationPath $env:VOKT_BOOTSTRAP_DESTINATION -Force';
+    await runCommand('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command
+    ], {
+      env: {
+        ...process.env,
+        VOKT_BOOTSTRAP_ARCHIVE: archive,
+        VOKT_BOOTSTRAP_DESTINATION: extractionRoot
+      }
+    });
+
+    const extractedPython = path.join(extractionRoot, 'python');
+    const extractedExe = path.join(extractedPython, 'python.exe');
+    const entries = (await fs.readdir(extractedPython)).filter(name => /^python.*\._pth$/i.test(name));
+    if (entries.length !== 1) {
+      await fs.rm(extractionRoot, { recursive: true, force: true });
+      throw new Error('The Python bootstrap archive is missing its expected runtime path configuration.');
+    }
+    const pth = [
+      'python314.zip',
+      '.',
+      'Lib',
+      'Lib\\site-packages',
+      process.resourcesPath,
+      'import site',
+      ''
+    ].join('\n');
+    await fs.writeFile(path.join(extractedPython, entries[0]), pth, 'utf8');
+    await fs.access(extractedExe);
+    await fs.rm(pythonRoot, { recursive: true, force: true });
+    await fs.rename(extractedPython, pythonRoot);
+    await fs.rm(extractionRoot, { recursive: true, force: true });
+  }
+
+  const smoke = 'import backend.main, pypdf, docx, fontTools, striprtf; print("private runtime ready")';
+  await runCommand(pythonExe, ['-c', smoke], { cwd: process.resourcesPath });
+  return pythonExe;
+}
+
+async function setupIsReady() {
+  const root = dataRoot();
+  const python = path.join(root, 'runtime', 'python', 'python.exe');
+  const markerPath = path.join(root, 'setup.json');
+  try {
+    await fs.access(python);
+    const marker = JSON.parse(await fs.readFile(markerPath, 'utf8'));
+    if (marker.schemaVersion !== 1 || marker.status !== 'ready' || !Array.isArray(marker.models)) return false;
+    const required = [
+      path.join(root, 'runtime', 'cuda', 'llama-server.exe'),
+      path.join(root, 'runtime', 'cpu', 'llama-server.exe')
+    ];
+    for (const relative of marker.models) {
+      const candidate = path.resolve(root, relative);
+      if (!candidate.startsWith(root + path.sep)) return false;
+      required.push(candidate);
+    }
+    for (const file of required) await fs.access(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function runSetupScript(pythonExe) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(pythonExe, [
+      '-u',
+      path.join(process.resourcesPath, 'scripts', 'first_run_setup.py'),
+      '--resources', process.resourcesPath,
+      '--data-root', dataRoot()
+    ], {
+      cwd: process.resourcesPath,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' }
+    });
+    setupProcess = child;
+    let stdoutBuffer = '';
+    let stderrBuffer = '';
+    let setupError = '';
+
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      stdoutBuffer += chunk;
+      const lines = stdoutBuffer.split(/\r?\n/);
+      stdoutBuffer = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const event = JSON.parse(line);
+          if (event.type === 'setup_progress') {
+            if (event.phase === 'error') setupError = event.message || 'First-run setup failed.';
+            sendSetupEvent(event);
+          } else {
+            sendSetupEvent({ phase: 'setup', message: line });
+          }
+        } catch {
+          sendSetupEvent({ phase: 'setup', message: line });
+        }
+      }
+    });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', chunk => {
+      stderrBuffer += chunk;
+      if (stderrBuffer.length > 12000) stderrBuffer = stderrBuffer.slice(-12000);
+    });
+    child.once('error', error => {
+      setupProcess = undefined;
+      reject(error);
+    });
+    child.once('close', code => {
+      setupProcess = undefined;
+      if (stdoutBuffer.trim()) sendSetupEvent({ phase: 'setup', message: stdoutBuffer.trim() });
+      if (code === 0) resolve();
+      else reject(new Error(setupError || stderrBuffer.trim() || ('First-run setup exited with code ' + code + '.')));
+    });
+  });
+}
+
+async function runFirstLaunchSetup() {
+  if (setupPromise) return setupPromise;
+  setupPromise = (async () => {
+    if (!app.isPackaged) {
+      if (!backend || backend.killed || backend.exitCode !== null) startBackend();
+      return;
+    }
+    if (!(await setupIsReady())) {
+      const pythonExe = await bootstrapPython();
+      sendSetupEvent({ phase: 'starting', message: 'Downloading and verifying local inference components…' });
+      await runSetupScript(pythonExe);
+      if (!(await setupIsReady())) {
+        throw new Error('Setup completed without producing a valid ready marker. Please retry.');
+      }
+    }
+    startBackend();
+  })();
+  try {
+    await setupPromise;
+    return { ready: true };
+  } catch (error) {
+    sendSetupEvent({ phase: 'error', message: error.message || 'First-run setup failed.' });
+    throw error;
+  } finally {
+    setupPromise = undefined;
+  }
+}
+
 function startBackend() {
+  if (backend && !backend.killed && backend.exitCode === null) return;
   const config = backendPaths();
   backend = spawn(config.command, config.args, {
     cwd: config.cwd,
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, PYTHONUNBUFFERED: '1' }
+    env: { ...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' }
   });
-
   backend.stdout.setEncoding('utf8');
   backend.stdout.on('data', chunk => {
     backendBuffer += chunk;
@@ -47,15 +251,12 @@ function startBackend() {
       if (!line.trim()) continue;
       try {
         const event = JSON.parse(line);
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('backend:event', event);
-        }
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('backend:event', event);
       } catch {
         console.error('[backend] Invalid JSONL output:', line);
       }
     }
   });
-
   backend.stderr.setEncoding('utf8');
   backend.stderr.on('data', chunk => console.error('[backend]', chunk));
   backend.on('error', error => console.error('[backend] Process error:', error));
@@ -88,15 +289,13 @@ function createWindow() {
       sandbox: true
     }
   });
-
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 }
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
-  ipcMain.handle('backend:status', () => ({
-    running: Boolean(backend && !backend.killed)
-  }));
+  ipcMain.handle('setup:start', () => runFirstLaunchSetup());
+  ipcMain.handle('backend:status', () => ({ running: Boolean(backend && !backend.killed) }));
   ipcMain.handle('dialog:pick-folder', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Choose a folder to watch',
@@ -119,10 +318,7 @@ app.whenReady().then(() => {
     sendBackend(message);
     return { accepted: true };
   });
-
-  startBackend();
   createWindow();
-
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -130,12 +326,13 @@ app.whenReady().then(() => {
 
 app.on('before-quit', event => {
   if (quitting) return;
+  if (setupProcess && !setupProcess.killed) {
+    try { setupProcess.kill(); } catch { /* already exited */ }
+  }
   if (!backend || backend.killed || backend.exitCode !== null) {
     quitting = true;
     return;
   }
-
-  // Let the backend stop its watcher and terminate its llama-server children.
   event.preventDefault();
   quitting = true;
   const child = backend;
@@ -148,7 +345,6 @@ app.on('before-quit', event => {
   const forceStop = () => {
     if (finished) return;
     if (process.platform === 'win32' && child.pid) {
-      // Kill only this backend's process tree, not unrelated llama-server instances.
       execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], error => {
         if (error) {
           try { child.kill(); } catch { /* already exited */ }
