@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -146,6 +147,11 @@ def download_verified(asset: dict[str, str], cache_dir: Path, progress=None) -> 
                         })
                 output.flush()
                 os.fsync(output.fileno())
+            if total_bytes is not None and received != total_bytes:
+                raise RuntimeInstallError(
+                    f"Incomplete runtime download for {asset_id}: expected {total_bytes} bytes, "
+                    f"received {received}. The partial file was kept for resuming."
+                )
     except HTTPError as exc:
         if exc.code == 416 and temporary.is_file():
             # Accept a complete partial only when its pinned digest matches.
@@ -157,7 +163,7 @@ def download_verified(asset: dict[str, str], cache_dir: Path, progress=None) -> 
             metadata_path.unlink(missing_ok=True)
             return download_verified(asset, cache_dir, progress=progress)
         raise RuntimeInstallError(f"Download failed for {asset_id}: HTTP {exc.code} {exc.reason}") from exc
-    except (OSError, URLError) as exc:
+    except (OSError, URLError, http.client.HTTPException) as exc:
         # Keep the partial file and its ETag metadata so a later attempt can resume.
         raise RuntimeInstallError(f"Download failed for {asset_id}; partial data was retained for retry: {exc}") from exc
 
