@@ -2,7 +2,7 @@
 
 VaultOfKnownText uses llama.cpp for local generation and embeddings. The packaged Windows app acquires the pinned runtime and GGUF model artifacts during its one-time first-launch setup. Runtime binaries and model weights are stored under:
 
-    %LOCALAPPDATA%\\VaultOfKnownText
+    %LOCALAPPDATA%\VaultOfKnownText
 
 First launch requires internet access. Each downloaded artifact is checked against the SHA-256 value in `runtime/lock.json`. Interrupted runtime downloads retain partial data when the upstream server supports ETag-based byte-range resume; model downloads use HTTP range requests and preserve partial files for retry. After setup is complete, the app does not need internet access for normal use.
 
@@ -16,8 +16,8 @@ The lock file pins three Windows x64 upstream archives:
 
 First-run setup downloads all three, verifies their hashes, rejects unsafe ZIP entries, and assembles separate CUDA and CPU runtime folders under:
 
-    %LOCALAPPDATA%\\VaultOfKnownText\\runtime\\cuda
-    %LOCALAPPDATA%\\VaultOfKnownText\\runtime\\cpu
+    %LOCALAPPDATA%\VaultOfKnownText\runtime\cuda
+    %LOCALAPPDATA%\VaultOfKnownText\runtime\cpu
 
 The CPU distribution is used as the base for both server folders; the CUDA backend DLL and required CUDA runtime DLLs are overlaid into the CUDA copy. The setup marker is written only after both server executables and both model artifacts are present.
 
@@ -39,12 +39,12 @@ Inspect both builds:
 
 ```powershell
 Push-Location runtime/cuda
-.\\llama-server.exe --version
-.\\llama-server.exe --list-devices
+.\llama-server.exe --version
+.\llama-server.exe --list-devices
 Pop-Location
 
 Push-Location runtime/cpu
-.\\llama-server.exe --version
+.\llama-server.exe --version
 Pop-Location
 ```
 
@@ -60,8 +60,8 @@ npm run models:install
 
 The verified artifacts are installed under:
 
-- `%LOCALAPPDATA%\\VaultOfKnownText\\models\\llm\\answer-model.gguf`
-- `%LOCALAPPDATA%\\VaultOfKnownText\\models\\embedding\\bge-small-en-v1.5-f16.gguf`
+- `%LOCALAPPDATA%\VaultOfKnownText\models\llm\answer-model.gguf`
+- `%LOCALAPPDATA%\VaultOfKnownText\models\embedding\bge-small-en-v1.5-f16.gguf`
 
 A verified existing model is reused. A corrupt or incomplete final model is never treated as installed; partial downloads remain available for supported resume and the final file is atomically installed only after its SHA-256 matches.
 
