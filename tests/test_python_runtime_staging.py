@@ -8,6 +8,7 @@ import zipfile
 from scripts.stage_python_runtime import (
     LOCK_PATH,
     PythonRuntimeError,
+    host_python_matches_runtime,
     load_lock,
     safe_extract,
 )
@@ -21,6 +22,10 @@ class PythonRuntimeStagingTests(unittest.TestCase):
         self.assertTrue(item["url"].startswith("https://www.python.org/"))
         self.assertEqual(len(item["sha256"]), 64)
         self.assertEqual(item["sizeBytes"], 12663876)
+
+    def test_host_patch_version_can_stage_pinned_runtime_of_same_minor(self):
+        self.assertTrue(host_python_matches_runtime((3, 14, 2), (3, 14, 11)))
+        self.assertFalse(host_python_matches_runtime((3, 13, 9), (3, 14, 11)))
 
     def test_safe_extract_rejects_parent_directory_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
