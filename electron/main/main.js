@@ -10,6 +10,7 @@ let mainWindow;
 let backend;
 let backendBuffer = '';
 let setupProcess;
+let setupCommandProcess;
 let setupPromise;
 let quitting = false;
 
@@ -40,14 +41,16 @@ function sendSetupEvent(event) {
 
 function runCommand(command, args, options = {}) {
   return new Promise((resolve, reject) => {
-    execFile(command, args, {
+    const child = execFile(command, args, {
       windowsHide: true,
       maxBuffer: 10 * 1024 * 1024,
       ...options
     }, (error, stdout, stderr) => {
+      if (setupCommandProcess === child) setupCommandProcess = undefined;
       if (error) reject(new Error((stderr || stdout || error.message).trim()));
       else resolve({ stdout, stderr });
     });
+    setupCommandProcess = child;
   });
 }
 
@@ -333,6 +336,9 @@ app.on('before-quit', event => {
   if (quitting) return;
   if (setupProcess && !setupProcess.killed) {
     try { setupProcess.kill(); } catch { /* already exited */ }
+  }
+  if (setupCommandProcess && !setupCommandProcess.killed) {
+    try { setupCommandProcess.kill(); } catch { /* already exited */ }
   }
   if (!backend || backend.killed || backend.exitCode !== null) {
     quitting = true;
