@@ -16,7 +16,12 @@
       </div>
       <div class="startup-spinner" aria-hidden="true"></div>
       <h1 id="startup-heading">Preparing your workspace</h1>
-      <p id="startup-message">Starting your private, on-device knowledge assistant…</p>
+      <p id="startup-message">Preparing your private, on-device knowledge assistant…</p>
+      <div id="startup-progress" class="startup-progress" hidden>
+        <div class="startup-progress-track"><div id="startup-progress-bar" class="startup-progress-bar"></div></div>
+        <div id="startup-progress-label" class="startup-progress-label">Preparing local components…</div>
+        <div id="startup-progress-detail" class="startup-progress-detail"></div>
+      </div>
       <div id="startup-error" class="startup-error" hidden></div>
       <button id="startup-retry" class="primary-button" type="button" hidden>Try again</button>
     </div>
