@@ -93,7 +93,7 @@ The current build target is nsis-web. The matching files are written under:
 
 **Both files are required.** Keep the setup executable and its matching .nsis.7z companion archive in the same directory. The setup executable checks for the local companion package and uses it when present; this allows installation without downloading the package. If the companion archive is missing, the web installer may attempt to download it and therefore requires network access.
 
-The two installer files are still required together. This only makes the application installation itself local; **the first launch requires an internet connection** to acquire the inference runtime and models. Once first-run setup finishes, disconnecting the network should not affect normal application use. The new first-run path still requires a packaged Windows end-to-end test before release.
+The two installer files are still required together. This only makes the application installation itself local; **the first launch requires an internet connection** to acquire the inference runtime and models. Once first-run setup finishes, disconnecting the network should not affect normal application use. The first-run installer has been tested on Windows: setup completed, existing library data remained available, and the installed application launched and worked after disconnecting the network.
 
 ### Release validation notes
 
