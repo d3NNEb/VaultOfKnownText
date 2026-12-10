@@ -148,10 +148,15 @@ def download_verified(asset: dict[str, str], cache_dir: Path, progress=None) -> 
                 os.fsync(output.fileno())
     except HTTPError as exc:
         if exc.code == 416 and temporary.is_file():
-            # A server may reject a range when the partial file is already complete.
-            pass
-        else:
-            raise RuntimeInstallError(f"Download failed for {asset_id}: HTTP {exc.code} {exc.reason}") from exc
+            # Accept a complete partial only when its pinned digest matches.
+            if sha256_file(temporary) == expected:
+                temporary.replace(archive)
+                metadata_path.unlink(missing_ok=True)
+                return archive
+            temporary.unlink(missing_ok=True)
+            metadata_path.unlink(missing_ok=True)
+            return download_verified(asset, cache_dir, progress=progress)
+        raise RuntimeInstallError(f"Download failed for {asset_id}: HTTP {exc.code} {exc.reason}") from exc
     except (OSError, URLError) as exc:
         # Keep the partial file and its ETag metadata so a later attempt can resume.
         raise RuntimeInstallError(f"Download failed for {asset_id}; partial data was retained for retry: {exc}") from exc
