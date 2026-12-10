@@ -168,6 +168,7 @@ def answer_question(
     explore_follow_up: bool = False,
     retrieval_query: str | None = None,
     display_question: str | None = None,
+    prior_source_chunk_ids: list[int] | None = None,
 ) -> AnswerResult:
     """Retrieve document evidence and optionally supplement it with model knowledge."""
     if knowledge_mode not in {"documents_only", "documents_and_general"}:
@@ -182,6 +183,12 @@ def answer_question(
         not isinstance(display_question, str) or not display_question.strip()
     ):
         raise ValueError("display_question must be a non-empty string when provided.")
+    if prior_source_chunk_ids is not None and (
+        not isinstance(prior_source_chunk_ids, list)
+        or any(not isinstance(item, int) or isinstance(item, bool) or item < 1
+               for item in prior_source_chunk_ids)
+    ):
+        raise ValueError("prior_source_chunk_ids must be a list of positive integers.")
     if not isinstance(question, str) or not question.strip():
         raise ValueError("Question cannot be empty.")
     if conversation_id is not None and (
@@ -223,7 +230,8 @@ def answer_question(
     # Explore follow-ups use a focused, context-rich retrieval query while the
     # full question/context is sent to the answer model.
     retrieved = hybrid_search(
-        database_path, library_id, retrieval_query or question, engine, limit=limit
+        database_path, library_id, retrieval_query or question, engine, limit=limit,
+        preferred_chunk_ids=prior_source_chunk_ids,
     )
     sources = tuple(
         _source_from_result(index, item) for index, item in enumerate(retrieved, start=1)
@@ -250,21 +258,21 @@ def answer_question(
                     "and your reasoning abilities, not retrieved documents or external tools. "
                     "This answer is not verified against the user's library. Be candid about "
                     "uncertainty, avoid guessing at current or time-sensitive facts, and do not "
-                    "invent citations or use source markers such as [S1]. Treat prior conversation "
-                    "messages as conversational context, not as evidence. Answer directly and "
-                    "concisely. If you do not know, say so."
+                    "invent citations or use source markers such as [S1]. Never say or imply "
+                    "that this response is based on indexed documents, supplied documents, "
+                    "retrieved passages, or the user's library. Do not discuss whether the "
+                    "documents contain information. Treat prior conversation messages as "
+                    "conversational context, not as evidence. Answer directly and concisely. "
+                    "If you do not know, say so."
                 ),
             },
-            *[dict(item) for item in history],
             {
                 "role": "user",
                 "content": (
-                    f"Question:\n{question.strip()}\n\n"
-                    "The document-based portion of this answer is shown separately and must not "
-                    "be presented as general model knowledge. Provide useful complementary "
-                    "general knowledge without claiming it came from the documents. "
-                    "Avoid repeating the document answer unless needed for clarity.\n\n"
-                    f"Document answer (for context only):\n{document_section}"
+                    f"Question:\n{(display_question or question).strip()}\n\n"
+                    "Answer independently using general knowledge only. Provide useful "
+                    "information about the subject without referring to any document search, "
+                    "document answer, source passage, or library."
                 ),
             },
         ]

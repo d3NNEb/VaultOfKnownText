@@ -71,6 +71,7 @@ def hybrid_search(
     limit: int = 8,
     candidate_limit: int = 100,
     rrf_k: int = 60,
+    preferred_chunk_ids: list[int] | None = None,
 ) -> list[SearchResult]:
     """Search FTS5 and vectors, then combine ranks with reciprocal-rank fusion."""
     if not isinstance(library_id, int) or isinstance(library_id, bool) or library_id < 1:
@@ -83,6 +84,12 @@ def hybrid_search(
         raise ValueError("candidate_limit must be between limit and 1000.")
     if rrf_k < 1:
         raise ValueError("rrf_k must be a positive integer.")
+    if preferred_chunk_ids is not None and (
+        not isinstance(preferred_chunk_ids, list)
+        or any(not isinstance(item, int) or isinstance(item, bool) or item < 1
+               for item in preferred_chunk_ids)
+    ):
+        raise ValueError("preferred_chunk_ids must be a list of positive integers.")
 
     terms = _fts_query_terms(query)
     with connect(database_path) as connection:
@@ -120,12 +127,12 @@ def hybrid_search(
         ).fetchall()
 
         chunk_metadata = {}
-        if fts_rows or vector_rows:
+        if fts_rows or vector_rows or preferred_chunk_ids:
             ids = sorted({
                 int(row["chunk_id"]) for row in fts_rows
             } | {
                 int(row["chunk_id"]) for row in vector_rows
-            })
+            } | set(preferred_chunk_ids or []))
             placeholders = ",".join("?" for _ in ids)
             metadata_rows = connection.execute(
                 f"""
@@ -181,11 +188,19 @@ def hybrid_search(
 
         scored_vectors.sort(key=lambda item: (-item[1], item[0]))
         semantic_candidates = scored_vectors[:candidate_limit]
+        preferred_ids = [
+            chunk_id for chunk_id in dict.fromkeys(preferred_chunk_ids or [])
+            if chunk_id in chunk_metadata
+        ]
+        preferred_set = set(preferred_ids)
+        ranked_ids = preferred_ids + [
+            chunk_id for chunk_id, _ in semantic_candidates
+            if chunk_id not in preferred_set
+        ]
         semantic_ranks = {
-            chunk_id: rank
-            for rank, (chunk_id, _) in enumerate(semantic_candidates, start=1)
+            chunk_id: rank for rank, chunk_id in enumerate(ranked_ids, start=1)
         }
-        semantic_scores = dict(semantic_candidates)
+        semantic_scores = dict(scored_vectors)
 
     all_ids = set(fts_ranks) | set(semantic_ranks)
     results = []

@@ -476,18 +476,20 @@ function renderAssistantResponse(response, sources, sectionType = null, original
         responseContext ? 'Previously provided answer for this topic: ' + responseContext : '',
         'Provide additional relevant details and practical applications. Do not simply repeat the previous answer.'
       ].filter(Boolean).join('\n\n');
-      const retrievalQuery = [
-        originalQuestion,
-        subject,
-        topic,
-        responseContext
-      ].filter(Boolean).join(' ').slice(0, 1800);
+      // Keep the embedding query short and focused. Carry the cited chunks
+      // separately so Explore retains the evidence that supported this answer.
+      const retrievalQuery = [subject, topic, originalQuestion]
+        .filter(Boolean).join(' ').slice(0, 300);
+      const priorSourceChunkIds = resolvedSources
+        .map(source => Number(source.chunk_id))
+        .filter(chunkId => Number.isInteger(chunkId) && chunkId > 0);
       submitChatQuestion(
         { preventDefault() {} },
         {
           displayText: displayPrompt,
           question: contextualQuestion,
           retrievalQuery,
+          priorSourceChunkIds,
           exploreFollowUp: true
         }
       );
@@ -727,6 +729,9 @@ async function submitChatQuestion(event, followUpQuestion = null) {
   const retrievalQuery = isFollowUpObject && followUpQuestion.retrievalQuery
     ? String(followUpQuestion.retrievalQuery).trim()
     : null;
+  const priorSourceChunkIds = isFollowUpObject && Array.isArray(followUpQuestion.priorSourceChunkIds)
+    ? followUpQuestion.priorSourceChunkIds
+    : [];
   if (!question || chatBusy) return;
   if (!selectedLibraryId) {
     showToast('Create or select a library first.', true);
@@ -753,7 +758,8 @@ async function submitChatQuestion(event, followUpQuestion = null) {
       ...(exploreFollowUp ? {
         explore_follow_up: true,
         display_question: displayText,
-        ...(retrievalQuery ? { retrieval_query: retrievalQuery } : {})
+        ...(retrievalQuery ? { retrieval_query: retrievalQuery } : {}),
+        ...(priorSourceChunkIds.length ? { prior_source_chunk_ids: priorSourceChunkIds } : {})
       } : {}),
       knowledge_mode: knowledgeMode,
       ...(activeConversationId ? { conversation_id: activeConversationId } : {})

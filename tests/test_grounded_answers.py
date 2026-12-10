@@ -112,12 +112,13 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertIn("**From your documents**", result.answer)
         self.assertIn("**General knowledge (AI model)**", result.answer)
         self.assertIn("The project began in 2024. [S1]", result.answer)
-        self.assertIn("The project began in 2024.", result.answer.split(
-            "**General knowledge (AI model)**", 1
-        )[1])
         self.assertNotIn("[S1]", result.answer.split(
             "**General knowledge (AI model)**", 1
         )[1])
+        general_prompt = self.engine.chat_calls[1][-1]["content"]
+        self.assertIn("When did it begin?", general_prompt)
+        self.assertNotIn("Document answer", general_prompt)
+        self.assertNotIn("The project began in 2024.", general_prompt)
         self.assertEqual(len(result.sources), 1)
         self.assertFalse(result.abstained)
 

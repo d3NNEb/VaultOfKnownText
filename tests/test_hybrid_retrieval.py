@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from backend.core.database import initialize_database
+from backend.core.database import connect, initialize_database
 from backend.ingestion.embeddings import embed_document
 from backend.ingestion.service import create_library, ingest_document
 from backend.retrieval.hybrid import hybrid_search
@@ -90,6 +90,23 @@ class HybridRetrievalTests(unittest.TestCase):
         self.assertEqual(payload["chunk_index"], 0)
         self.assertGreater(payload["score"], 0)
         self.assertIsInstance(payload["fts_score"], float)
+
+    def test_preferred_source_chunk_is_retained_even_when_semantic_search_prefers_another(self) -> None:
+        with connect(self.database_path) as connection:
+            preferred_chunk_id = connection.execute(
+                "SELECT id FROM chunks WHERE document_id = ?",
+                (self.keyword_ingest.document_id,),
+            ).fetchone()["id"]
+
+        results = hybrid_search(
+            self.database_path,
+            self.library_id,
+            "igneous rock origins",
+            self.engine,
+            preferred_chunk_ids=[int(preferred_chunk_id)],
+        )
+        self.assertEqual(results[0].chunk_id, int(preferred_chunk_id))
+        self.assertEqual(results[0].filename, "keyword.txt")
 
     def test_empty_query_and_unknown_library_are_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "cannot be empty"):
