@@ -45,7 +45,7 @@ Run Node tests and JavaScript syntax checks:
     node --check electron/preload/preload.js
     node --check electron/renderer/renderer.js
 
-The backend suite is the primary automated regression suite. The current npm test command reports zero Node test cases; JavaScript syntax checks are separate checks. GitHub Actions runs backend tests, JavaScript checks, and private Python-runtime staging on Windows.
+The backend suite is the primary automated regression suite. The current npm test command reports zero Node test cases; JavaScript syntax checks are separate checks. GitHub Actions runs backend tests, JavaScript checks, private Python-runtime staging, and a Windows installer build.
 
 ## Current application capabilities
 
