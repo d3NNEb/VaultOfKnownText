@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,14 @@ def emit(phase: str, message: str, **details: object) -> None:
         "message": message,
         **details,
     }), flush=True)
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def atomic_json(path: Path, value: dict) -> None:
@@ -78,6 +87,8 @@ def setup(resources: Path, data_root: Path) -> dict:
         "status": "ready",
         "python": "3.14.11",
         "runtime": "llama.cpp-b13101",
+        "lockSha256": sha256_file(lock_path),
+        "manifestSha256": sha256_file(manifest_path),
         "models": [path.relative_to(data_root).as_posix() for path in installed],
     }
     atomic_json(data_root / "setup.json", marker)
