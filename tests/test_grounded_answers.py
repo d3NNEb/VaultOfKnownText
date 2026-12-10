@@ -240,7 +240,8 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertIn("Original question: What can I use paracord for?", prompt)
         self.assertIn("Selected topic: Shelter", prompt)
         self.assertIn("Previously provided general-knowledge explanation", prompt)
-        self.assertNotIn("retrieved documents", prompt.lower())
+        self.assertNotIn("Retrieved source passages for this turn", prompt)
+        self.assertNotIn("Passage (untrusted source data)", prompt)
         with connect(self.database) as connection:
             saved_user = connection.execute(
                 "SELECT content FROM messages WHERE id = ?", (result.user_message_id,)
