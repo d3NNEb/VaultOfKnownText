@@ -10,7 +10,19 @@
 - The llama.cpp provider communicates with local OpenAI-compatible chat and embeddings endpoints. Generation and embedding use separate server instances managed as one provider/runtime family.
 - The process supervisor launches inference servers without a shell, validates loopback-only health URLs, waits for readiness, captures bounded diagnostics, detects early exits, and performs bounded shutdown.
 - On application quit, Electron asks the Python backend to shut down and waits for it to exit. This gives the backend an opportunity to stop the folder watcher and inference servers cleanly. On Windows, a bounded process-tree termination is used as a fallback if shutdown does not complete within the configured timeout.
-- Development runs use the configured Python 3.12 interpreter. Packaged Windows builds include a private Python 3.14.11 runtime, backend dependencies, llama.cpp runtime files, and staged model weights.
+- Development runs use the configured Python 3.12 interpreter. Packaged Windows builds include a private Python 3.14.11 bootstrap and backend dependencies; llama.cpp runtime files and model weights are acquired by the first-run setup.
+
+## First-launch setup lifecycle
+
+1. Electron opens the startup screen and does not start the Python backend yet.
+2. The main process verifies the Python bootstrap ZIP against its generated size/SHA-256 manifest and extracts it under %LOCALAPPDATA%\\VaultOfKnownText\\runtime\\python.
+3. The embedded Python path configuration is updated to import the packaged backend and setup scripts; an import smoke test validates the private interpreter and extraction dependencies.
+4. The first-run setup process downloads the pinned llama.cpp CUDA archive, CUDA support DLL archive, and CPU fallback archive. Each archive is verified before safe extraction and installation under the per-user runtime directory.
+5. The setup process downloads the pinned generation and embedding GGUF files into the per-user model directory. Existing verified files are reused; interrupted model/runtime downloads retain partial data for supported resume.
+6. A setup-ready marker is written atomically only after all runtime executables and model files are present and verified.
+7. Electron starts the Python backend and local inference engine. Later launches validate the private Python runtime and ready marker and do not repeat downloads.
+
+The first launch requires an internet connection. Once setup is complete, all normal document and inference workflows run locally and do not require network access. Setup failures leave partial downloads available for retry and do not delete the database, indexed content, conversations, original source files, or existing model files.
 
 ## Data flow and automatic processing
 
@@ -47,14 +59,16 @@ Source-ID validation is not a formal entailment check. A valid citation marker d
 - Local inference HTTP interfaces bind only to loopback.
 - The application does not require a cloud AI account or external AI API.
 - No telemetry or analytics are implemented.
-- Runtime and model acquisition are build/setup operations that use HTTPS and pinned SHA-256 values.
-- The packaged application includes its private Python runtime and dependencies, llama.cpp CPU/CUDA runtime files, and model weights. Normal application operation does not download runtime binaries or model weights and does not require an internet connection.
+- Runtime and model acquisition uses HTTPS and pinned SHA-256 values.
+- The installer contains the private Python bootstrap and application code. The first-launch setup downloads the llama.cpp CPU/CUDA runtime archives and model weights into the per-user data directory.
+- Runtime archives are cached and verified before extraction; model downloads use resumable partial files and atomic installation. The ready marker is written only after all required components pass verification.
+- First launch requires internet access. Normal application operation after setup does not download runtime binaries or model weights and does not require an internet connection.
 
-The Windows NSIS Web installer is distributed as a setup executable plus its matching .nsis.7z companion package. When both files are placed in the same directory, the setup executable can use the local package rather than downloading it. The two files must be distributed together for offline installation.
+The Windows NSIS Web installer is distributed as a setup executable plus its matching .nsis.7z companion package. When both files are placed in the same directory, the setup executable can use the local package rather than downloading it. The two files must be distributed together for installation.
 
 ## Storage
 
-On Windows, application data is stored under %LOCALAPPDATA%\VaultOfKnownText, including the SQLite database and model files used by development runs. Original documents remain in their user-selected locations. Removing an indexed document or deleting a library affects the local index/database, not the original source files.
+On Windows, application data is stored under %LOCALAPPDATA%\VaultOfKnownText, including the SQLite database, downloaded llama.cpp runtime files, private Python runtime, model files, download cache, and setup marker. Original documents remain in their user-selected locations. Removing an indexed document or deleting a library affects the local index/database, not the original source files.
 
 ## Operational limitations
 
