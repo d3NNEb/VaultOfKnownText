@@ -226,6 +226,18 @@ def _sync_folder(
         try:
             result = ingest_document(database_path, int(folder["library_id"]), path)
             with connect(database_path) as connection:
+                excluded = connection.execute(
+                    "SELECT 1 FROM excluded_documents WHERE library_id = ? AND path = ?",
+                    (int(folder["library_id"]), str(path)),
+                ).fetchone()
+                if excluded is not None:
+                    # A user may remove a document while this scan is running.
+                    # Respect that newer explicit choice instead of re-adding it.
+                    connection.execute(
+                        "DELETE FROM documents WHERE id = ? AND library_id = ?",
+                        (result.document_id, int(folder["library_id"])),
+                    )
+                    continue
                 connection.execute(
                     """
                     UPDATE documents
