@@ -522,10 +522,10 @@ function renderAssistantResponse(response, sources, sectionType = null, original
     });
   }
 
+  if (controls.childNodes.length) block.append(controls);
   const divider = document.createElement('hr');
   divider.className = 'answer-divider';
   block.append(divider);
-  if (controls.childNodes.length) block.append(controls);
   return block;
 }
 
