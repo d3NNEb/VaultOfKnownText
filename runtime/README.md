@@ -97,8 +97,8 @@ The packaged Electron main process launches a private interpreter at
 Python. The pinned embeddable Python 3.14.11 x64 archive and its SHA-256 are
 recorded in `runtime/python-lock.json`.
 
-On a Windows x64 build machine with the exact Python 3.14.11 interpreter
-installed, run:
+On a Windows x64 build machine with any Python 3.14.x interpreter
+installed (for example, 3.14.2), run:
 
 ```powershell
 npm run python:stage
@@ -110,7 +110,7 @@ requirements into its private `Lib/site-packages`, configures the embedded
 module search path, and runs an import smoke test. The staged directory is
 included by the existing electron-builder `extraResources` rule.
 
-Python 3.14.11 is used for the packaged interpreter; the existing developer
+The bundled interpreter remains pinned to Python 3.14.11; the host Python 3.14.x installation is used only to stage its dependencies; the existing developer
 workflow and backend unit tests may continue to use Python 3.12. Do not treat
 the packaged runtime as validated until the Windows CI staging job and a
 packaged-app smoke test both pass.
