@@ -14,10 +14,10 @@ from backend.retrieval.hybrid import SearchResult, hybrid_search
 ABSTENTION = "I couldn't find enough information in the indexed documents to answer that question."
 _CITATION_PATTERN = re.compile(r"\\[S(\\d+)\\]")
 _EXPLORE_INTRO_PATTERN = re.compile(
-    r"^\\s*(?:based on (?:the )?(?:retrieved|provided|supplied) "
-    r"(?:documents?|passages?),?\\s*)?"
+    r"^\s*(?:based on (?:the )?(?:retrieved|provided|supplied) "
+    r"(?:documents?|passages?),?\s*)?"
     r"here (?:are|'s) (?:some )?(?:additional|more) "
-    r"(?:details|information|ways|ideas)\\b[^:\\n]*:\\s*",
+    r"(?:details|information|ways|ideas)\b[^:\n]*:\s*",
     re.IGNORECASE,
 )
 
@@ -25,7 +25,6 @@ _EXPLORE_INTRO_PATTERN = re.compile(
 def _remove_explore_intro(answer: str) -> str:
     """Remove generic lead-ins that add no document-backed information."""
     return _EXPLORE_INTRO_PATTERN.sub("", answer, count=1).lstrip()
-
 
 
 @dataclass(frozen=True)
