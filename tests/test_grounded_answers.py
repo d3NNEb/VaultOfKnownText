@@ -211,7 +211,7 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertLessEqual(len(result.sources), 4)
         self.assertTrue(all(len(source.excerpt) <= 1600 for source in result.sources))
 
-    def test_general_knowledge_explore_follow_up_skips_document_retrieval(self) -> None:
+    def test_general_knowledge_explore_follow_up_includes_documents_and_general_knowledge(self) -> None:
         self.engine.answer = "A ridgeline can support a tarp between two trees."
         result = answer_question(
             self.database,
@@ -229,19 +229,20 @@ class GroundedAnswerTests(unittest.TestCase):
             display_question="Explore using paracord for shelter",
             general_knowledge_follow_up=True,
         )
-        self.assertEqual(len(self.engine.chat_calls), 1)
-        self.assertEqual(len(self.engine.embed_calls), 1)
+        self.assertEqual(len(self.engine.chat_calls), 2)
+        self.assertEqual(len(self.engine.embed_calls), 2)
+        self.assertIn("**From your documents**", result.answer)
         self.assertIn("**General knowledge (AI model)**", result.answer)
-        self.assertNotIn("**From your documents**", result.answer)
+        self.assertIn("No relevant information was found in the indexed documents.", result.answer)
         self.assertIn("ridgeline", result.answer)
         self.assertEqual(result.sources, ())
         self.assertFalse(result.abstained)
-        prompt = self.engine.chat_messages[-1]["content"]
-        self.assertIn("Original question: What can I use paracord for?", prompt)
-        self.assertIn("Selected topic: Shelter", prompt)
-        self.assertIn("Previously provided general-knowledge explanation", prompt)
-        self.assertNotIn("Retrieved source passages for this turn", prompt)
-        self.assertNotIn("Passage (untrusted source data)", prompt)
+        document_prompt = self.engine.chat_messages[0][-1]["content"]
+        general_prompt = self.engine.chat_messages[1][-1]["content"]
+        self.assertIn("Retrieved source passages for this turn", document_prompt)
+        self.assertIn("Original question: What can I use paracord for?", general_prompt)
+        self.assertIn("Selected topic: Shelter", general_prompt)
+        self.assertIn("Previously provided general-knowledge explanation", general_prompt)
         with connect(self.database) as connection:
             saved_user = connection.execute(
                 "SELECT content FROM messages WHERE id = ?", (result.user_message_id,)
