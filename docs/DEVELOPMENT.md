@@ -73,7 +73,7 @@ GitHub Actions runs backend tests and JavaScript syntax checks on Windows.
 
 The packaging pipeline now has explicit staging steps for the private Python runtime, llama.cpp runtime, and verified local model files. The complete installer is still not release-ready until those staging steps, packaged launch, CPU/CUDA inference, and a clean-machine offline installation are validated.
 
-The packaged Electron main process expects `runtime\\python.exe` and launches the Python backend from the packaged resources directory. The runtime acquisition script stages llama.cpp CPU/CUDA binaries. The new Python staging script creates the private Python runtime under `runtime/python` and installs backend requirements into it. The model staging script copies verified local model files into `resources/models` for inclusion in the installer.
+The packaged Electron main process expects `runtime\\python\\python.exe` and launches the Python backend from the packaged resources directory. The runtime acquisition script stages llama.cpp CPU/CUDA binaries. The new Python staging script creates the private Python runtime under `runtime/python` and installs backend requirements into it. The model staging script copies verified local model files into `resources/models` for inclusion in the installer.
 
 The build configuration includes `resources/models` when the model staging step has populated it. The packaged backend prefers those read-only bundled model files; development runs continue to use the per-user model directory. Therefore:
 
