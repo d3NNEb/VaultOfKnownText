@@ -149,6 +149,9 @@ class RuntimeInstallerTests(unittest.TestCase):
             def geturl(self):
                 return "https://example.invalid/runtime.zip"
 
+            def getcode(self):
+                return self.status
+
             def __enter__(self):
                 return self
 
