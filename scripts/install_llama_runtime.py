@@ -1,6 +1,6 @@
 """Download, verify, and stage pinned llama.cpp Windows runtime archives.
 
-This is a build-time tool. It never runs as part of normal application startup.
+Used by first-run setup and by developers who explicitly stage a local runtime.
 """
 from __future__ import annotations
 
