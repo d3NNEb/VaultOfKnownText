@@ -215,22 +215,22 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         embedded_chunks = 0
         embedding_error = None
         embedding_ready = False
+        embedding_complete = get_embedding_status(paths["database"], result.document_id)["complete"]
         try:
             with engines.operation_lock:
                 engine_status = engines.engine.status()
                 embedding_ready = engine_status.state == "ready" and "embeddings" in engine_status.capabilities
-                if embedding_ready:
-                    embedding_status = get_embedding_status(paths["database"], result.document_id)
-                    if not embedding_status["complete"]:
-                        embedded = embed_document(paths["database"], result.document_id, engines.engine)
-                        embedded_chunks = embedded.embedded_chunks
+                if embedding_ready and not embedding_complete:
+                    embedded = embed_document(paths["database"], result.document_id, engines.engine)
+                    embedded_chunks = embedded.embedded_chunks
+                    embedding_complete = True
             with connect(paths["database"]) as connection:
-                if embedding_ready:
+                if embedding_complete:
                     connection.execute(
                         "UPDATE documents SET status = 'indexed', error_message = NULL WHERE id = ?",
                         (result.document_id,),
                     )
-                elif not get_embedding_status(paths["database"], result.document_id)["complete"]:
+                else:
                     connection.execute(
                         "UPDATE documents SET status = 'queued', error_message = NULL WHERE id = ?",
                         (result.document_id,),
@@ -251,7 +251,7 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
             "sha256": result.sha256,
             "embedded_chunks": embedded_chunks,
             "embedding_error": embedding_error,
-            "queued": not embedding_ready and embedding_error is None,
+            "queued": not embedding_complete and embedding_error is None,
         })
     elif message_type == "document_embed":
         document_id = message.get("document_id")
