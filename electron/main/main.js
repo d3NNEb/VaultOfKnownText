@@ -64,22 +64,30 @@ async function bootstrapPython() {
   const runtimeRoot = path.join(root, 'runtime');
   const pythonRoot = path.join(runtimeRoot, 'python');
   const pythonExe = path.join(pythonRoot, 'python.exe');
+  const bootstrapRoot = path.join(process.resourcesPath, 'bootstrap');
+  const lockPath = path.join(bootstrapRoot, 'bootstrap-lock.json');
   await fs.mkdir(runtimeRoot, { recursive: true });
 
+  const lockBytes = await fs.readFile(lockPath);
+  const lock = JSON.parse(lockBytes.toString('utf8'));
+  if (lock.schemaVersion !== 1 ||
+      lock.archive !== 'vokt-python-runtime-3.14.11-win-x64.zip' ||
+      !Number.isSafeInteger(lock.sizeBytes) || lock.sizeBytes <= 0 ||
+      !/^[a-f0-9]{64}$/i.test(lock.sha256 || '')) {
+    throw new Error('The bundled Python runtime integrity manifest is invalid.');
+  }
+
+  let runtimeMatchesBootstrap = false;
   try {
     await fs.access(pythonExe);
+    const installedLock = await fs.readFile(path.join(pythonRoot, '.bootstrap-lock.json'));
+    runtimeMatchesBootstrap = installedLock.equals(lockBytes);
   } catch {
-    sendSetupEvent({ phase: 'python', message: 'Installing the private Python runtime…' });
-    const bootstrapRoot = path.join(process.resourcesPath, 'bootstrap');
-    const lockPath = path.join(bootstrapRoot, 'bootstrap-lock.json');
-    const lock = JSON.parse(await fs.readFile(lockPath, 'utf8'));
-    if (lock.schemaVersion !== 1 ||
-        lock.archive !== 'vokt-python-runtime-3.14.11-win-x64.zip' ||
-        !Number.isSafeInteger(lock.sizeBytes) || lock.sizeBytes <= 0 ||
-        !/^[a-f0-9]{64}$/i.test(lock.sha256 || '')) {
-      throw new Error('The bundled Python runtime integrity manifest is invalid.');
-    }
+    runtimeMatchesBootstrap = false;
+  }
 
+  if (!runtimeMatchesBootstrap) {
+    sendSetupEvent({ phase: 'python', message: 'Installing the private Python runtime…' });
     const archive = path.join(bootstrapRoot, lock.archive);
     const stat = await fs.stat(archive);
     if (stat.size !== lock.sizeBytes || await sha256File(archive) !== lock.sha256.toLowerCase()) {
@@ -120,6 +128,7 @@ async function bootstrapPython() {
     await fs.access(extractedExe);
     await fs.rm(pythonRoot, { recursive: true, force: true });
     await fs.rename(extractedPython, pythonRoot);
+    await fs.writeFile(path.join(pythonRoot, '.bootstrap-lock.json'), lockBytes);
     await fs.rm(extractionRoot, { recursive: true, force: true });
   }
 
