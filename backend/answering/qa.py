@@ -250,6 +250,7 @@ def answer_question(
             "**General knowledge (AI model)**\\n\\n"
             f"{general_answer}"
         )
+        abstained = False
 
     user_message_id = str(uuid.uuid4())
     assistant_message_id = str(uuid.uuid4())
