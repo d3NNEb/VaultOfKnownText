@@ -77,7 +77,9 @@ class AnswerResult:
         }
 
 
-def _source_from_result(index: int, result: SearchResult) -> AnswerSource:
+def _source_from_result(
+    index: int, result: SearchResult, *, excerpt_limit: int = 2200
+) -> AnswerSource:
     return AnswerSource(
         source_id=f"S{index}",
         chunk_id=result.chunk_id,
@@ -88,7 +90,7 @@ def _source_from_result(index: int, result: SearchResult) -> AnswerSource:
         heading=result.heading,
         page_number=result.page_number,
         chapter=result.chapter,
-        excerpt=result.text[:2200],
+        excerpt=result.text[:excerpt_limit],
         score=result.score,
     )
 
@@ -229,27 +231,34 @@ def answer_question(
                     "UPDATE conversations SET library_id = ? WHERE id = ?",
                     (library_id, conversation_id),
                 )
-            rows = connection.execute(
-                """
-                SELECT role, content FROM messages
-                WHERE conversation_id = ? AND role IN ('user', 'assistant')
-                ORDER BY rowid DESC LIMIT 12
-                """,
-                (conversation_id,),
-            ).fetchall()
-            history = tuple(
-                {"role": row["role"], "content": row["content"]}
-                for row in reversed(rows)
-            )
+            # Explore already carries the original question and selected answer
+            # explicitly. Replaying the full conversation here wastes the small
+            # local model context window and can exceed llama.cpp's n_ctx.
+            if not explore_follow_up:
+                rows = connection.execute(
+                    """
+                    SELECT role, content FROM messages
+                    WHERE conversation_id = ? AND role IN ('user', 'assistant')
+                    ORDER BY rowid DESC LIMIT 12
+                    """,
+                    (conversation_id,),
+                ).fetchall()
+                history = tuple(
+                    {"role": row["role"], "content": row["content"]}
+                    for row in reversed(rows)
+                )
 
     # Explore follow-ups use a focused, context-rich retrieval query while the
     # full question/context is sent to the answer model.
+    retrieval_limit = min(limit, 4) if explore_follow_up else limit
+    excerpt_limit = 1600 if explore_follow_up else 2200
     retrieved = hybrid_search(
-        database_path, library_id, retrieval_query or question, engine, limit=limit,
+        database_path, library_id, retrieval_query or question, engine, limit=retrieval_limit,
         preferred_chunk_ids=prior_source_chunk_ids,
     )
     sources = tuple(
-        _source_from_result(index, item) for index, item in enumerate(retrieved, start=1)
+        _source_from_result(index, item, excerpt_limit=excerpt_limit)
+        for index, item in enumerate(retrieved, start=1)
     )
     messages = _build_messages(
         question, sources, history, explore_follow_up=explore_follow_up
