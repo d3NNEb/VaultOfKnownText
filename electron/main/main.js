@@ -121,7 +121,12 @@ async function bootstrapPython() {
   }
 
   const smoke = 'import backend.main, pypdf, docx, fontTools, striprtf; print("private runtime ready")';
-  await runCommand(pythonExe, ['-c', smoke], { cwd: process.resourcesPath });
+  try {
+    await runCommand(pythonExe, ['-c', smoke], { cwd: process.resourcesPath });
+  } catch (error) {
+    await fs.rm(pythonRoot, { recursive: true, force: true });
+    throw new Error('The private Python runtime failed its startup check and will be rebuilt on retry: ' + error.message);
+  }
   return pythonExe;
 }
 
@@ -212,8 +217,8 @@ async function runFirstLaunchSetup() {
       if (!backend || backend.killed || backend.exitCode !== null) startBackend();
       return;
     }
+    const pythonExe = await bootstrapPython();
     if (!(await setupIsReady())) {
-      const pythonExe = await bootstrapPython();
       sendSetupEvent({ phase: 'starting', message: 'Downloading and verifying local inference components…' });
       await runSetupScript(pythonExe);
       if (!(await setupIsReady())) {
