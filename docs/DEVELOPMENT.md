@@ -79,7 +79,7 @@ The build configuration includes `resources/models` when the model staging step 
 
 - A successful development run does not prove that the packaged application can start.
 - A successful electron-builder build does not prove that the installer is self-contained.
-- The build machine must have Python 3.14.11 x64 for private runtime staging and verified model files installed under the current user's application data directory.
+- The build machine must have Python 3.14.x x64 for private runtime staging and verified model files installed under the current user's application data directory.
 - The current runtime lock is marked as a candidate and references a prerelease llama.cpp build.
 
 Do not publish a release installer or describe it as fully offline until private Python staging, model staging, approved llama.cpp binaries, third-party notices, a packaged launch, and a clean-machine offline test are complete.
