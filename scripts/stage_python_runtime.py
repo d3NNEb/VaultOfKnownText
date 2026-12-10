@@ -221,7 +221,7 @@ def create_bootstrap_archive() -> Path:
     }
     lock_path = BOOTSTRAP_DIR / "bootstrap-lock.json"
     lock_temporary = lock_path.with_suffix(".json.part")
-    lock_temporary.write_text(json.dumps(lock, indent=2) + "\\n", encoding="utf-8")
+    lock_temporary.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
     lock_temporary.replace(lock_path)
     print(f"Created first-run Python package: {BOOTSTRAP_ARCHIVE}")
     print(f"Package size: {BOOTSTRAP_ARCHIVE.stat().st_size:,} bytes")
