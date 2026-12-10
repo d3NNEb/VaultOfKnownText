@@ -1004,7 +1004,7 @@ async function initialize() {
   elements.startupError.hidden = true;
   elements.startupProgress.hidden = true;
   elements.startupHeading.textContent = 'Preparing your workspace';
-  elements.startupMessage.textContent = 'Checking and preparing your private local environment…';
+  elements.startupMessage.textContent = 'First launch downloads and verifies local AI components. An internet connection is required; after setup, the app works offline.';
   try {
     await window.vault.startSetup();
     const backend = await window.vault.getBackendStatus();
