@@ -354,6 +354,9 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
         retrieval_query = message.get("retrieval_query")
         display_question = message.get("display_question")
         prior_source_chunk_ids = message.get("prior_source_chunk_ids")
+        general_knowledge_follow_up = message.get("general_knowledge_follow_up", False)
+        if not isinstance(general_knowledge_follow_up, bool):
+            raise ValueError("library_ask general_knowledge_follow_up must be a boolean.")
         if not isinstance(explore_follow_up, bool):
             raise ValueError("library_ask explore_follow_up must be a boolean.")
         if knowledge_mode not in {"documents_only", "documents_and_general"}:
@@ -380,6 +383,7 @@ def handle(message: dict, engines: EngineManager, watcher: FolderWatcher) -> boo
                 retrieval_query=retrieval_query,
                 display_question=display_question,
                 prior_source_chunk_ids=prior_source_chunk_ids,
+                general_knowledge_follow_up=general_knowledge_follow_up,
             )
         payload = result.to_dict()
         payload.update({

@@ -173,6 +173,38 @@ def _validate_answer(
     return answer, cited_sources, False
 
 
+def _build_general_knowledge_messages(question: str) -> list[dict[str, str]]:
+    """Build a prompt that is explicitly independent of the document library."""
+    return [
+        {
+            "role": "system",
+            "content": (
+                "You are the general-knowledge component of VaultOfKnownText. "
+                "Answer the user's question using knowledge learned during model training "
+                "and your reasoning abilities, not retrieved documents or external tools. "
+                "This answer is not verified against the user's library. Be candid about "
+                "uncertainty, avoid guessing at current or time-sensitive facts, and do not "
+                "invent citations or use source markers such as [S1]. Never say or imply "
+                "that this response is based on indexed documents, supplied documents, "
+                "retrieved passages, or the user's library. Do not discuss whether the "
+                "documents contain information. Treat prior conversation messages and any supplied original question or previous "
+                "explanation as conversational context, not as evidence. Answer "
+                "directly and concisely. When a question has several distinct topics or uses, "
+                "present them as separate concise numbered items with bold topic headings; "
+                "do not force a list for a simple question. If you do not know, say so."
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                f"Question and conversational context:\n{question}\n\n"
+                "Answer independently using general knowledge only. Do not refer to any "
+                "document search, document answer, source passage, or library."
+            ),
+        },
+    ]
+
+
 def answer_question(
     database_path: Path,
     library_id: int,
@@ -186,12 +218,15 @@ def answer_question(
     retrieval_query: str | None = None,
     display_question: str | None = None,
     prior_source_chunk_ids: list[int] | None = None,
+    general_knowledge_follow_up: bool = False,
 ) -> AnswerResult:
     """Retrieve document evidence and optionally supplement it with model knowledge."""
     if knowledge_mode not in {"documents_only", "documents_and_general"}:
         raise ValueError("knowledge_mode must be documents_only or documents_and_general.")
     if not isinstance(explore_follow_up, bool):
         raise ValueError("explore_follow_up must be a boolean.")
+    if not isinstance(general_knowledge_follow_up, bool):
+        raise ValueError("general_knowledge_follow_up must be a boolean.")
     if retrieval_query is not None and (
         not isinstance(retrieval_query, str) or not retrieval_query.strip()
     ):
@@ -234,7 +269,7 @@ def answer_question(
             # Explore already carries the original question and selected answer
             # explicitly. Replaying the full conversation here wastes the small
             # local model context window and can exceed llama.cpp's n_ctx.
-            if not explore_follow_up:
+            if not explore_follow_up and not general_knowledge_follow_up:
                 rows = connection.execute(
                     """
                     SELECT role, content FROM messages
@@ -248,71 +283,60 @@ def answer_question(
                     for row in reversed(rows)
                 )
 
-    # Explore follow-ups use a focused, context-rich retrieval query while the
-    # full question/context is sent to the answer model.
-    retrieval_limit = min(limit, 4) if explore_follow_up else limit
-    excerpt_limit = 1600 if explore_follow_up else 2200
-    retrieved = hybrid_search(
-        database_path, library_id, retrieval_query or question, engine, limit=retrieval_limit,
-        preferred_chunk_ids=prior_source_chunk_ids,
-    )
-    sources = tuple(
-        _source_from_result(index, item, excerpt_limit=excerpt_limit)
-        for index, item in enumerate(retrieved, start=1)
-    )
-    messages = _build_messages(
-        question, sources, history, explore_follow_up=explore_follow_up
-    )
-    generated = engine.chat(messages, temperature=0.1, max_tokens=900)
-    if not isinstance(generated, str) or not generated.strip():
-        raise ValueError("Inference provider returned an empty answer.")
-    if explore_follow_up:
-        generated = _remove_explore_intro(generated)
-    answer, cited_sources, abstained = _validate_answer(generated, sources)
-
-    if knowledge_mode == "documents_and_general":
-        document_section = (
-            "No relevant information was found in the indexed documents."
-            if abstained else answer
-        )
-        general_messages = [
-            {
-                "role": "system",
-                "content": (
-                    "You are the general-knowledge component of VaultOfKnownText. "
-                    "Answer the user's question using knowledge learned during model training "
-                    "and your reasoning abilities, not retrieved documents or external tools. "
-                    "This answer is not verified against the user's library. Be candid about "
-                    "uncertainty, avoid guessing at current or time-sensitive facts, and do not "
-                    "invent citations or use source markers such as [S1]. Never say or imply "
-                    "that this response is based on indexed documents, supplied documents, "
-                    "retrieved passages, or the user's library. Do not discuss whether the "
-                    "documents contain information. Treat prior conversation messages as "
-                    "conversational context, not as evidence. Answer directly and concisely. "
-                    "If you do not know, say so."
-                ),
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"Question:\n{(display_question or question).strip()}\n\n"
-                    "Answer independently using general knowledge only. Provide useful "
-                    "information about the subject without referring to any document search, "
-                    "document answer, source passage, or library."
-                ),
-            },
-        ]
+    if general_knowledge_follow_up:
+        # General-knowledge Explore continues the selected AI topic without
+        # searching documents or presenting any part of the result as sourced.
+        sources = ()
+        general_messages = _build_general_knowledge_messages(question)
         general_generated = engine.chat(general_messages, temperature=0.2, max_tokens=700)
         if not isinstance(general_generated, str) or not general_generated.strip():
             general_generated = "I couldn't produce a reliable general-knowledge answer."
         general_answer = re.sub(r"\[S\d+\]", "", general_generated).strip()
-        answer = (
-            "**From your documents**\n\n"
-            f"{document_section}\n\n"
-            "**General knowledge (AI model)**\n\n"
-            f"{general_answer}"
-        )
+        answer = "**General knowledge (AI model)**\n\n" + general_answer
+        cited_sources = ()
         abstained = False
+    else:
+        # Explore follow-ups use a focused, context-rich retrieval query while the
+        # full question/context is sent to the answer model.
+        retrieval_limit = min(limit, 4) if explore_follow_up else limit
+        excerpt_limit = 1600 if explore_follow_up else 2200
+        retrieved = hybrid_search(
+            database_path, library_id, retrieval_query or question, engine, limit=retrieval_limit,
+            preferred_chunk_ids=prior_source_chunk_ids,
+        )
+        sources = tuple(
+            _source_from_result(index, item, excerpt_limit=excerpt_limit)
+            for index, item in enumerate(retrieved, start=1)
+        )
+        messages = _build_messages(
+            question, sources, history, explore_follow_up=explore_follow_up
+        )
+        generated = engine.chat(messages, temperature=0.1, max_tokens=900)
+        if not isinstance(generated, str) or not generated.strip():
+            raise ValueError("Inference provider returned an empty answer.")
+        if explore_follow_up:
+            generated = _remove_explore_intro(generated)
+        answer, cited_sources, abstained = _validate_answer(generated, sources)
+
+        if knowledge_mode == "documents_and_general":
+            document_section = (
+                "No relevant information was found in the indexed documents."
+                if abstained else answer
+            )
+            general_messages = _build_general_knowledge_messages(
+                (display_question or question).strip()
+            )
+            general_generated = engine.chat(general_messages, temperature=0.2, max_tokens=700)
+            if not isinstance(general_generated, str) or not general_generated.strip():
+                general_generated = "I couldn't produce a reliable general-knowledge answer."
+            general_answer = re.sub(r"\[S\d+\]", "", general_generated).strip()
+            answer = (
+                "**From your documents**\n\n"
+                f"{document_section}\n\n"
+                "**General knowledge (AI model)**\n\n"
+                f"{general_answer}"
+            )
+            abstained = False
 
     user_message_id = str(uuid.uuid4())
     assistant_message_id = str(uuid.uuid4())

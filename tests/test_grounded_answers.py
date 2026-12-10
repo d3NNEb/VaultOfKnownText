@@ -211,6 +211,60 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertLessEqual(len(result.sources), 4)
         self.assertTrue(all(len(source.excerpt) <= 1600 for source in result.sources))
 
+    def test_general_knowledge_explore_follow_up_skips_document_retrieval(self) -> None:
+        self.engine.answer = "A ridgeline can support a tarp between two trees."
+        result = answer_question(
+            self.database,
+            self.library_id,
+            (
+                "Explore this general-knowledge topic in greater depth. "
+                "Original question: What can I use paracord for? "
+                "Selected topic: Shelter. "
+                "Previously provided general-knowledge explanation: Use paracord "
+                "to secure a tarp ridgeline."
+            ),
+            self.engine,
+            knowledge_mode="documents_and_general",
+            explore_follow_up=True,
+            display_question="Explore using paracord for shelter",
+            general_knowledge_follow_up=True,
+        )
+        self.assertEqual(len(self.engine.chat_calls), 1)
+        self.assertEqual(len(self.engine.embed_calls), 1)
+        self.assertIn("**General knowledge (AI model)**", result.answer)
+        self.assertNotIn("**From your documents**", result.answer)
+        self.assertIn("ridgeline", result.answer)
+        self.assertEqual(result.sources, ())
+        self.assertFalse(result.abstained)
+        prompt = self.engine.chat_messages[-1]["content"]
+        self.assertIn("Original question: What can I use paracord for?", prompt)
+        self.assertIn("Selected topic: Shelter", prompt)
+        self.assertIn("Previously provided general-knowledge explanation", prompt)
+        self.assertNotIn("Retrieved source passages for this turn", prompt)
+        self.assertNotIn("Passage (untrusted source data)", prompt)
+        with connect(self.database) as connection:
+            saved_user = connection.execute(
+                "SELECT content FROM messages WHERE id = ?", (result.user_message_id,)
+            ).fetchone()
+            source_count = connection.execute(
+                "SELECT COUNT(*) FROM message_sources WHERE message_id = ?",
+                (result.assistant_message_id,),
+            ).fetchone()[0]
+        self.assertEqual(saved_user["content"], "Explore using paracord for shelter")
+        self.assertEqual(source_count, 0)
+
+    def test_general_knowledge_prompt_requests_separate_topics_when_appropriate(self) -> None:
+        answer_question(
+            self.database,
+            self.library_id,
+            "What are several uses for paracord?",
+            self.engine,
+            knowledge_mode="documents_and_general",
+        )
+        system_prompt = self.engine.chat_calls[1][0]["content"]
+        self.assertIn("separate concise numbered items", system_prompt)
+        self.assertIn("bold topic headings", system_prompt)
+
     def test_documents_only_does_not_request_general_knowledge(self) -> None:
         answer_question(
             self.database, self.library_id, "When did it begin?", self.engine,
