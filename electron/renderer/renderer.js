@@ -409,7 +409,7 @@ function renderSourceCard(source) {
   return card;
 }
 
-function renderAssistantResponse(response, sources) {
+function renderAssistantResponse(response, sources, sectionType = null) {
   const block = createElement('section', 'answer-response');
   const body = createElement('div', 'answer-paragraph');
   const citationPattern = /\[S(\d+)\]/g;
@@ -428,6 +428,15 @@ function renderAssistantResponse(response, sources) {
   if (lastIndex < response.length) {
     body.append(document.createTextNode(response.slice(lastIndex)));
   }
+  if (sectionType) {
+    block.append(createElement(
+      'div',
+      'answer-provenance ' + sectionType,
+      sectionType === 'general'
+        ? 'GENERAL KNOWLEDGE · AI MODEL'
+        : 'FROM YOUR DOCUMENTS'
+    ));
+  }
   block.append(body);
 
   const controls = createElement('div', 'answer-controls');
@@ -435,26 +444,28 @@ function renderAssistantResponse(response, sources) {
     .map(sourceId => (sources || []).find(item => item.source_id === sourceId))
     .filter(Boolean);
 
-  const topicMatch = response.match(/^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?):?\*\*/);
-  const topic = topicMatch
-    ? topicMatch[1].trim().replace(/\s+/g, ' ')
-    : null;
-  const exploreLabel = topic ? 'Explore ' + topic : 'Explore More';
-  const explore = createElement('button', 'inline-explore-button', exploreLabel);
-  explore.type = 'button';
-  explore.addEventListener('click', () => {
-    const responseContext = response
-      .replace(/\[S\d+\]/g, '')
-      .replace(/\*\*/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 1200);
-    const prompt = topic
-      ? 'Explore ' + topic + ' further using additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.'
-      : 'Explore this part of my previous answer in more depth, using only additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.\n\nAnswer section to expand: ' + responseContext;
-    submitChatQuestion({ preventDefault() {} }, prompt);
-  });
-  controls.append(explore);
+  if (sectionType !== 'general') {
+    const topicMatch = response.match(/^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?):?\*\*/);
+    const topic = topicMatch
+      ? topicMatch[1].trim().replace(/\s+/g, ' ')
+      : null;
+    const exploreLabel = topic ? 'Explore ' + topic : 'Explore More';
+    const explore = createElement('button', 'inline-explore-button', exploreLabel);
+    explore.type = 'button';
+    explore.addEventListener('click', () => {
+      const responseContext = response
+        .replace(/\[S\d+\]/g, '')
+        .replace(/\*\*/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 1200);
+      const prompt = topic
+        ? 'Explore ' + topic + ' further using additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.'
+        : 'Explore this part of my previous answer in more depth, using only additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.\n\nAnswer section to expand: ' + responseContext;
+      submitChatQuestion({ preventDefault() {} }, prompt);
+    });
+    controls.append(explore);
+  }
 
   if (resolvedSources.length) {
     resolvedSources.forEach((source, index) => {
@@ -483,13 +494,26 @@ function renderAssistantResponse(response, sources) {
 
 function renderAssistantContent(message) {
   const content = createElement('div', 'message-content assistant-content');
-  const lines = String(message.content || '').split(/\r?\n/);
+  const raw = String(message.content || '');
+  const sectionPattern = /^\*\*(From your documents|General knowledge \(AI model\))\*\*\s*$/gm;
+  const sections = Array.from(raw.matchAll(sectionPattern));
+
+  if (sections.length) {
+    sections.forEach((match, index) => {
+      const sectionStart = match.index + match[0].length;
+      const sectionEnd = index + 1 < sections.length ? sections[index + 1].index : raw.length;
+      const sectionText = raw.slice(sectionStart, sectionEnd).trim();
+      const sectionType = match[1] === 'General knowledge (AI model)' ? 'general' : 'documents';
+      if (sectionText) content.append(renderAssistantResponse(sectionText, message.sources, sectionType));
+    });
+    return content;
+  }
+
+  const lines = raw.split(/\r?\n/);
   const responses = [];
   let current = [];
-
   const isBullet = line => /^\s*(?:[*-]|\d+[.)])\s+/.test(line);
   const isSectionHeading = line => /^\s*\*\*[^*]+\*\*\s*:?[ \t]*$/.test(line);
-
   const flush = () => {
     const response = current.join('\n').trim();
     if (response) responses.push(response);
@@ -511,7 +535,6 @@ function renderAssistantContent(message) {
     }
   }
   flush();
-
   for (const response of responses) {
     content.append(renderAssistantResponse(response, message.sources));
   }
