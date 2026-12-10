@@ -197,7 +197,7 @@ def _build_general_knowledge_messages(question: str) -> list[dict[str, str]]:
         {
             "role": "user",
             "content": (
-                f"Question and conversational context:\\n{question}\\n\\n"
+                f"Question and conversational context:\n{question}\n\n"
                 "Answer independently using general knowledge only. Do not refer to any "
                 "document search, document answer, source passage, or library."
             ),
@@ -291,8 +291,8 @@ def answer_question(
         general_generated = engine.chat(general_messages, temperature=0.2, max_tokens=700)
         if not isinstance(general_generated, str) or not general_generated.strip():
             general_generated = "I couldn't produce a reliable general-knowledge answer."
-        general_answer = re.sub(r"\\[S\\d+\\]", "", general_generated).strip()
-        answer = "**General knowledge (AI model)**\\n\\n" + general_answer
+        general_answer = re.sub(r"\[S\d+\]", "", general_generated).strip()
+        answer = "**General knowledge (AI model)**\n\n" + general_answer
         cited_sources = ()
         abstained = False
     else:
@@ -329,11 +329,11 @@ def answer_question(
             general_generated = engine.chat(general_messages, temperature=0.2, max_tokens=700)
             if not isinstance(general_generated, str) or not general_generated.strip():
                 general_generated = "I couldn't produce a reliable general-knowledge answer."
-            general_answer = re.sub(r"\\[S\\d+\\]", "", general_generated).strip()
+            general_answer = re.sub(r"\[S\d+\]", "", general_generated).strip()
             answer = (
-                "**From your documents**\\n\\n"
-                f"{document_section}\\n\\n"
-                "**General knowledge (AI model)**\\n\\n"
+                "**From your documents**\n\n"
+                f"{document_section}\n\n"
+                "**General knowledge (AI model)**\n\n"
                 f"{general_answer}"
             )
             abstained = False
