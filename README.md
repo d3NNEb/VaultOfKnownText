@@ -88,7 +88,7 @@ The backend is separated from the inference provider through an engine interface
 
 The current embedding model is English-focused. Retrieval quality depends on document text quality, chunking, model behavior, and whether relevant passages are present in the index. Citation validation ensures that cited source IDs exist; it is not a formal guarantee that every generated statement is entailed by its cited passage. Review source excerpts for important decisions.
 
-CPU inference is included as a fallback, but performance depends on the computer's processor and available memory. CUDA acceleration is used when an acceptable NVIDIA runtime/device is available.
+A CPU fallback runtime is included when CUDA is unavailable. The CUDA path has been exercised on the developer's NVIDIA system; separate CPU-only hardware compatibility and performance validation remains outstanding.
 
 ## Development
 
