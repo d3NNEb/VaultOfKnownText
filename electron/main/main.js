@@ -140,7 +140,12 @@ async function setupIsReady() {
   try {
     await fs.access(python);
     const marker = JSON.parse(await fs.readFile(markerPath, 'utf8'));
-    if (marker.schemaVersion !== 1 || marker.status !== 'ready' || !Array.isArray(marker.models)) return false;
+    if (marker.schemaVersion !== 1 || marker.status !== 'ready' ||
+        !Array.isArray(marker.models) ||
+        marker.lockSha256 !== await sha256File(path.join(process.resourcesPath, 'runtime', 'lock.json')) ||
+        marker.manifestSha256 !== await sha256File(path.join(process.resourcesPath, 'models', 'manifest.json'))) {
+      return false;
+    }
     const required = [
       path.join(root, 'runtime', 'cuda', 'llama-server.exe'),
       path.join(root, 'runtime', 'cpu', 'llama-server.exe')
