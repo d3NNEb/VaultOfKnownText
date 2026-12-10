@@ -635,7 +635,17 @@ function renderChatMessages() {
     thinking.append(createElement('span', 'thinking-label', 'Thinking…'));
     elements.chatMessages.append(thinking);
   }
-  elements.chatMessages.scrollTop = elements.chatMessages.scrollHeight;
+  // Keep the latest submitted question at the top of the chat viewport.
+  // Long answers can then continue below it without forcing the user to scroll back up.
+  const userMessages = elements.chatMessages.querySelectorAll('.chat-message.user');
+  const latestPrompt = userMessages[userMessages.length - 1];
+  if (latestPrompt) {
+    const containerRect = elements.chatMessages.getBoundingClientRect();
+    const promptRect = latestPrompt.getBoundingClientRect();
+    const containerStyle = window.getComputedStyle(elements.chatMessages);
+    const paddingTop = Number.parseFloat(containerStyle.paddingTop) || 0;
+    elements.chatMessages.scrollTop += promptRect.top - containerRect.top - paddingTop;
+  }
 }
 
 async function loadChatWorkspace() {
