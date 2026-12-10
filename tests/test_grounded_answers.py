@@ -15,6 +15,7 @@ class AnswerEngine:
     def __init__(self, answer: str) -> None:
         self.answer = answer
         self.chat_messages = None
+        self.chat_calls = []
         self.embed_calls = []
 
     def embed(self, texts):
@@ -23,6 +24,7 @@ class AnswerEngine:
 
     def chat(self, messages, *, temperature=0.2, max_tokens=1024):
         self.chat_messages = messages
+        self.chat_calls.append(messages)
         return self.answer
 
 
@@ -97,6 +99,34 @@ class GroundedAnswerTests(unittest.TestCase):
                 (result.assistant_message_id,),
             ).fetchone()[0]
         self.assertEqual(count, 0)
+
+    def test_mixed_mode_separates_document_and_general_knowledge(self) -> None:
+        result = answer_question(
+            self.database,
+            self.library_id,
+            "When did it begin?",
+            self.engine,
+            knowledge_mode="documents_and_general",
+        )
+        self.assertEqual(len(self.engine.chat_calls), 2)
+        self.assertIn("**From your documents**", result.answer)
+        self.assertIn("**General knowledge (AI model)**", result.answer)
+        self.assertIn("The project began in 2024. [S1]", result.answer)
+        self.assertIn("The project began in 2024.", result.answer.split(
+            "**General knowledge (AI model)**", 1
+        )[1])
+        self.assertNotIn("[S1]", result.answer.split(
+            "**General knowledge (AI model)**", 1
+        )[1])
+        self.assertEqual(len(result.sources), 1)
+        self.assertFalse(result.abstained)
+
+    def test_documents_only_does_not_request_general_knowledge(self) -> None:
+        answer_question(
+            self.database, self.library_id, "When did it begin?", self.engine,
+            knowledge_mode="documents_only",
+        )
+        self.assertEqual(len(self.engine.chat_calls), 1)
 
     def test_conversation_id_rejects_surrounding_whitespace(self) -> None:
         with self.assertRaisesRegex(ValueError, "surrounding whitespace"):
