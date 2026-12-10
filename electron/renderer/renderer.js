@@ -767,7 +767,7 @@ async function submitChatQuestion(event, followUpQuestion = null) {
   elements.chatSend.disabled = true;
   elements.chatSend.textContent = 'Thinking…';
   elements.chatHint.textContent = generalKnowledgeFollowUp
-    ? 'Expanding the selected topic using general knowledge…'
+    ? 'Searching your library and expanding the selected topic…'
     : knowledgeMode === 'documents_only'
       ? 'Searching your library and preparing a grounded answer…'
       : 'Searching your library and preparing an answer with clearly separated knowledge sources…';
