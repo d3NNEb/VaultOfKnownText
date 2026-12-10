@@ -231,23 +231,23 @@ def answer_question(
             {
                 "role": "user",
                 "content": (
-                    f"Question:\\n{question.strip()}\\n\\n"
+                    f"Question:\n{question.strip()}\n\n"
                     "The document-based portion of this answer is shown separately and must not "
                     "be presented as general model knowledge. Provide useful complementary "
                     "general knowledge without claiming it came from the documents. "
-                    "Avoid repeating the document answer unless needed for clarity.\\n\\n"
-                    f"Document answer (for context only):\\n{document_section}"
+                    "Avoid repeating the document answer unless needed for clarity.\n\n"
+                    f"Document answer (for context only):\n{document_section}"
                 ),
             },
         ]
         general_generated = engine.chat(general_messages, temperature=0.2, max_tokens=700)
         if not isinstance(general_generated, str) or not general_generated.strip():
             general_generated = "I couldn't produce a reliable general-knowledge answer."
-        general_answer = re.sub(r"\\[S\\d+\\]", "", general_generated).strip()
+        general_answer = re.sub(r"\[S\d+\]", "", general_generated).strip()
         answer = (
-            "**From your documents**\\n\\n"
-            f"{document_section}\\n\\n"
-            "**General knowledge (AI model)**\\n\\n"
+            "**From your documents**\n\n"
+            f"{document_section}\n\n"
+            "**General knowledge (AI model)**\n\n"
             f"{general_answer}"
         )
         abstained = False
