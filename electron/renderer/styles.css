@@ -183,3 +183,12 @@
 
 .status-pill.failed{background:#482630;color:#ffb3bd}
 .document-row .document-meta{min-width:0}
+
+
+/* First-run setup download progress. */
+.startup-progress{width:100%;margin-top:22px;text-align:left}
+.startup-progress-track{height:8px;overflow:hidden;border:1px solid #344a66;border-radius:99px;background:#0b1523}
+.startup-progress-bar{width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#3978ee,#16a6a0);transition:width .18s ease}
+.startup-progress-label{margin-top:10px;color:#dce7f7;font-size:11px;font-weight:650;overflow-wrap:anywhere}
+.startup-progress-detail{margin-top:5px;color:#8294ab;font-size:10px}
+.startup-card .startup-progress[hidden]{display:none}
