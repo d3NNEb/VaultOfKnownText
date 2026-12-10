@@ -195,12 +195,31 @@ def get_document(database_path: Path, document_id: int) -> dict | None:
         return dict(row) if row is not None else None
 
 
+def clear_document_exclusion(database_path: Path, library_id: int, source_path: str | Path) -> None:
+    """Allow an explicitly selected document to be discovered again."""
+    normalized_path = str(Path(source_path).expanduser().resolve())
+    with connect(database_path) as connection:
+        connection.execute(
+            "DELETE FROM excluded_documents WHERE library_id = ? AND path = ?",
+            (library_id, normalized_path),
+        )
+
+
 def delete_document(database_path: Path, library_id: int, source_path: str | Path) -> bool:
-    """Delete one registered document and its dependent chunks/index entries."""
+    """Remove an indexed document and persist an exclusion from watched-folder scans."""
     normalized_path = str(Path(source_path).expanduser().resolve())
     with connect(database_path) as connection:
         cursor = connection.execute(
             "DELETE FROM documents WHERE library_id = ? AND path = ?",
             (library_id, normalized_path),
         )
+        if cursor.rowcount:
+            connection.execute(
+                """
+                INSERT INTO excluded_documents(library_id, path)
+                VALUES (?, ?)
+                ON CONFLICT(library_id, path) DO NOTHING
+                """,
+                (library_id, normalized_path),
+            )
         return cursor.rowcount > 0
