@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 @contextmanager
@@ -130,6 +130,13 @@ def initialize_database(database_path: Path) -> None:
                 source_id TEXT,
                 PRIMARY KEY(message_id, chunk_id)
             );
+            CREATE TABLE IF NOT EXISTS excluded_documents (
+                library_id INTEGER NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+                path TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY(library_id, path)
+            );
+
             CREATE TABLE IF NOT EXISTS index_jobs (
                 id INTEGER PRIMARY KEY,
                 library_id INTEGER REFERENCES libraries(id) ON DELETE CASCADE,
