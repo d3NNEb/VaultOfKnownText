@@ -580,7 +580,7 @@ function renderAssistantContent(message, originalQuestion = '') {
       const sectionType = match[1] === 'General knowledge (AI model)' ? 'general' : 'documents';
       if (!sectionText) return;
 
-      // Keep each document answer as its own response block so its citations,
+      // Keep each topic as its own response block so its provenance, citations,
       // Sources controls, and Explore action stay attached to that answer.
       let responses = splitAssistantResponses(sectionText);
       // Models sometimes add a citation-free lead-in before the actual
