@@ -237,8 +237,8 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertIn("ridgeline", result.answer)
         self.assertEqual(result.sources, ())
         self.assertFalse(result.abstained)
-        document_prompt = self.engine.chat_messages[0][-1]["content"]
-        general_prompt = self.engine.chat_messages[1][-1]["content"]
+        document_prompt = self.engine.chat_calls[0][-1]["content"]
+        general_prompt = self.engine.chat_calls[1][-1]["content"]
         self.assertIn("Retrieved source passages for this turn", document_prompt)
         self.assertIn("Original question: What can I use paracord for?", general_prompt)
         self.assertIn("Selected topic: Shelter", general_prompt)
