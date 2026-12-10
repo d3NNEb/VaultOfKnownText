@@ -283,60 +283,47 @@ def answer_question(
                     for row in reversed(rows)
                 )
 
-    if general_knowledge_follow_up:
-        # General-knowledge Explore continues the selected AI topic without
-        # searching documents or presenting any part of the result as sourced.
-        sources = ()
-        general_messages = _build_general_knowledge_messages(question)
+    # Every Explore action searches the library and, in mixed mode, also
+    # generates a separate general-knowledge answer. The flag identifies which
+    # topic supplied the conversational context; it must not bypass retrieval.
+    retrieval_limit = min(limit, 4) if explore_follow_up else limit
+    excerpt_limit = 1600 if explore_follow_up else 2200
+    retrieved = hybrid_search(
+        database_path, library_id, retrieval_query or question, engine, limit=retrieval_limit,
+        preferred_chunk_ids=prior_source_chunk_ids,
+    )
+    sources = tuple(
+        _source_from_result(index, item, excerpt_limit=excerpt_limit)
+        for index, item in enumerate(retrieved, start=1)
+    )
+    messages = _build_messages(
+        question, sources, history, explore_follow_up=explore_follow_up
+    )
+    generated = engine.chat(messages, temperature=0.1, max_tokens=900)
+    if not isinstance(generated, str) or not generated.strip():
+        raise ValueError("Inference provider returned an empty answer.")
+    if explore_follow_up:
+        generated = _remove_explore_intro(generated)
+    answer, cited_sources, abstained = _validate_answer(generated, sources)
+
+    if knowledge_mode == "documents_and_general":
+        document_section = (
+            "No relevant information was found in the indexed documents."
+            if abstained else answer
+        )
+        general_context = question if general_knowledge_follow_up else (display_question or question)
+        general_messages = _build_general_knowledge_messages(general_context.strip())
         general_generated = engine.chat(general_messages, temperature=0.2, max_tokens=700)
         if not isinstance(general_generated, str) or not general_generated.strip():
             general_generated = "I couldn't produce a reliable general-knowledge answer."
         general_answer = re.sub(r"\[S\d+\]", "", general_generated).strip()
-        answer = "**General knowledge (AI model)**\n\n" + general_answer
-        cited_sources = ()
+        answer = (
+            "**From your documents**\n\n"
+            f"{document_section}\n\n"
+            "**General knowledge (AI model)**\n\n"
+            f"{general_answer}"
+        )
         abstained = False
-    else:
-        # Explore follow-ups use a focused, context-rich retrieval query while the
-        # full question/context is sent to the answer model.
-        retrieval_limit = min(limit, 4) if explore_follow_up else limit
-        excerpt_limit = 1600 if explore_follow_up else 2200
-        retrieved = hybrid_search(
-            database_path, library_id, retrieval_query or question, engine, limit=retrieval_limit,
-            preferred_chunk_ids=prior_source_chunk_ids,
-        )
-        sources = tuple(
-            _source_from_result(index, item, excerpt_limit=excerpt_limit)
-            for index, item in enumerate(retrieved, start=1)
-        )
-        messages = _build_messages(
-            question, sources, history, explore_follow_up=explore_follow_up
-        )
-        generated = engine.chat(messages, temperature=0.1, max_tokens=900)
-        if not isinstance(generated, str) or not generated.strip():
-            raise ValueError("Inference provider returned an empty answer.")
-        if explore_follow_up:
-            generated = _remove_explore_intro(generated)
-        answer, cited_sources, abstained = _validate_answer(generated, sources)
-
-        if knowledge_mode == "documents_and_general":
-            document_section = (
-                "No relevant information was found in the indexed documents."
-                if abstained else answer
-            )
-            general_messages = _build_general_knowledge_messages(
-                (display_question or question).strip()
-            )
-            general_generated = engine.chat(general_messages, temperature=0.2, max_tokens=700)
-            if not isinstance(general_generated, str) or not general_generated.strip():
-                general_generated = "I couldn't produce a reliable general-knowledge answer."
-            general_answer = re.sub(r"\[S\d+\]", "", general_generated).strip()
-            answer = (
-                "**From your documents**\n\n"
-                f"{document_section}\n\n"
-                "**General knowledge (AI model)**\n\n"
-                f"{general_answer}"
-            )
-            abstained = False
 
     user_message_id = str(uuid.uuid4())
     assistant_message_id = str(uuid.uuid4())
