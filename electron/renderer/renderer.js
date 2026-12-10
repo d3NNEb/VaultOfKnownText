@@ -409,7 +409,7 @@ function renderSourceCard(source) {
   return card;
 }
 
-function renderAssistantResponse(response, sources, sectionType = null) {
+function renderAssistantResponse(response, sources, sectionType = null, originalQuestion = '') {
   const block = createElement('section', 'answer-response');
   const body = createElement('div', 'answer-paragraph');
   const citationPattern = /\[S(\d+)\]/g;
@@ -459,10 +459,20 @@ function renderAssistantResponse(response, sources, sectionType = null) {
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 1200);
-      const prompt = topic
-        ? 'Explore ' + topic + ' further using additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.'
-        : 'Explore this part of my previous answer in more depth, using only additional details explicitly supported by my documents. Include safety cautions only if the documents state them. Do not repeat the original answer or add sections about missing information.\n\nAnswer section to expand: ' + responseContext;
-      submitChatQuestion({ preventDefault() {} }, prompt);
+      const subjectMatch = String(originalQuestion || '').match(/\\bwhat\\s+can\\s+i\\s+use\\s+(.+?)\\s+for\\b/i)
+        || String(originalQuestion || '').match(/\\buse\\s+(.+?)\\s+for\\b/i);
+      const subject = subjectMatch ? subjectMatch[1].replace(/[?.,]+$/, '').trim() : '';
+      const displayPrompt = topic
+        ? (subject
+          ? 'Explore using ' + subject + ' for ' + topic.toLowerCase()
+          : 'Explore ' + topic.toLowerCase() + ' in more detail')
+        : (originalQuestion
+          ? 'Explore ' + originalQuestion.replace(/[?]+$/, '').trim()
+          : 'Explore this answer in more detail');
+      submitChatQuestion(
+        { preventDefault() {} },
+        { displayText: displayPrompt, exploreFollowUp: true }
+      );
     });
     controls.append(explore);
   }
@@ -522,7 +532,7 @@ function splitAssistantResponses(raw) {
   return responses;
 }
 
-function renderAssistantContent(message) {
+function renderAssistantContent(message, originalQuestion = '') {
   const content = createElement('div', 'message-content assistant-content');
   const raw = String(message.content || '');
   const sectionPattern = /^\*\*(From your documents|General knowledge \(AI model\))\*\*\s*$/gm;
@@ -538,18 +548,25 @@ function renderAssistantContent(message) {
 
       // Keep each document answer as its own response block so its citations,
       // Sources controls, and Explore action stay attached to that answer.
-      const responses = sectionType === 'documents'
+      let responses = sectionType === 'documents'
         ? splitAssistantResponses(sectionText)
         : [sectionText];
+      // Models sometimes add a citation-free lead-in before the actual
+      // document-backed entries. It adds no information, so omit it.
+      if (sectionType === 'documents' && responses.length > 1 &&
+          /^(?:based on|according to) the (?:supplied|provided) documents\\b/i.test(responses[0]) &&
+          !/\\[S\\d+\\]/.test(responses[0]) && /:$/.test(responses[0].trim())) {
+        responses = responses.slice(1);
+      }
       for (const response of responses) {
-        content.append(renderAssistantResponse(response, message.sources, sectionType));
+        content.append(renderAssistantResponse(response, message.sources, sectionType, originalQuestion));
       }
     });
     return content;
   }
 
   for (const response of splitAssistantResponses(raw)) {
-    content.append(renderAssistantResponse(response, message.sources));
+    content.append(renderAssistantResponse(response, message.sources, null, originalQuestion));
   }
   return content;
 }
@@ -559,11 +576,15 @@ function renderChatMessages() {
   const hasMessages = activeChatMessages.length > 0;
   elements.chatEmpty.hidden = hasMessages;
   elements.chatMessages.hidden = !hasMessages;
-  for (const message of activeChatMessages) {
+  for (let index = 0; index < activeChatMessages.length; index += 1) {
+    const message = activeChatMessages[index];
+    const previousUserMessage = message.role === 'assistant'
+      ? activeChatMessages.slice(0, index).reverse().find(item => item.role === 'user')
+      : null;
     const row = createElement('article', 'chat-message ' + message.role);
     row.append(createElement('div', 'message-role', message.role === 'user' ? 'YOU' : 'VAULTOFKNOWNTEXT'));
     row.append(message.role === 'assistant' && !message.error
-      ? renderAssistantContent(message)
+      ? renderAssistantContent(message, previousUserMessage?.content || '')
       : createElement('div', 'message-content', message.content || ''));
     elements.chatMessages.append(row);
   }
@@ -677,7 +698,14 @@ function updateKnowledgeMode() {
 
 async function submitChatQuestion(event, followUpQuestion = null) {
   if (event && typeof event.preventDefault === 'function') event.preventDefault();
-  const question = (followUpQuestion ?? elements.chatInput.value).trim();
+  const exploreFollowUp = Boolean(
+    followUpQuestion && typeof followUpQuestion === 'object' && followUpQuestion.exploreFollowUp
+  );
+  const question = (
+    followUpQuestion && typeof followUpQuestion === 'object'
+      ? followUpQuestion.displayText
+      : followUpQuestion ?? elements.chatInput.value
+  ).trim();
   if (!question || chatBusy) return;
   if (!selectedLibraryId) {
     showToast('Create or select a library first.', true);
@@ -702,6 +730,7 @@ async function submitChatQuestion(event, followUpQuestion = null) {
       library_id: selectedLibraryId,
       question,
       knowledge_mode: knowledgeMode,
+      ...(exploreFollowUp ? { explore_follow_up: true } : {}),
       ...(activeConversationId ? { conversation_id: activeConversationId } : {})
     }, 'library_answer', 300000);
     activeConversationId = response.conversation_id;
