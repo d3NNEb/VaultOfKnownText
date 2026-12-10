@@ -119,6 +119,8 @@ def download_verified(asset: dict[str, str], cache_dir: Path, progress=None) -> 
                 content_range = response.headers.get("Content-Range", "")
                 if not content_range.startswith(f"bytes {offset}-"):
                     raise RuntimeInstallError(f"Server returned an invalid resume range for {asset_id}.")
+                if etag and metadata.get("etag") and etag != metadata["etag"]:
+                    raise RuntimeInstallError(f"Runtime asset changed during a resumed download: {asset_id}.")
                 mode = "ab"
             else:
                 offset = 0
