@@ -822,21 +822,25 @@ async function addDocuments() {
     const paths = await window.vault.pickDocuments();
     if (!paths || !paths.length) return;
     let indexed = 0;
+    let queued = 0;
     let failed = 0;
     for (const path of paths) {
       try {
         const result = await sendRequest('document_ingest', {
           library_id: selectedLibraryId, path
-        }, 'document_ingested', 180000);
+        }, 'document_ingested', 300000);
+        if (result.embedding_error) throw new Error(result.embedding_error);
         indexed += 1;
+        if (result.queued) queued += 1;
       } catch (error) {
         failed += 1;
-        showToast('Could not index ' + path.split(/[\\/]/).pop() + ': ' + error.message, true);
+        showToast('Could not process ' + path.split(/[\\/]/).pop() + ': ' + error.message, true);
       }
     }
     await loadDocumentsWorkspace();
-    if (failed) showToast(indexed + ' file(s) indexed; ' + failed + ' failed.', true);
-    else showToast(indexed + ' file(s) indexed and embedded.');
+    if (failed) showToast(indexed + ' file(s) added; ' + queued + ' queued; ' + failed + ' failed.', true);
+    else if (queued) showToast(indexed + ' file(s) added; automatic processing is queued.');
+    else showToast(indexed + ' file(s) indexed and automatically processed.');
   } catch (error) {
     showToast(error.message, true);
   }
