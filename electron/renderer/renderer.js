@@ -469,9 +469,27 @@ function renderAssistantResponse(response, sources, sectionType = null, original
         : (originalQuestion
           ? 'Explore ' + originalQuestion.replace(/[?]+$/, '').trim()
           : 'Explore this answer in more detail');
+      const contextualQuestion = [
+        'Explore the selected topic in greater depth using only additional information supported by the indexed documents.',
+        originalQuestion ? 'Original question: ' + originalQuestion : '',
+        topic ? 'Selected topic: ' + topic : '',
+        responseContext ? 'Previously provided answer for this topic: ' + responseContext : '',
+        'Provide additional relevant details and practical applications. Do not simply repeat the previous answer.'
+      ].filter(Boolean).join('\n\n');
+      const retrievalQuery = [
+        originalQuestion,
+        subject,
+        topic,
+        responseContext
+      ].filter(Boolean).join(' ').slice(0, 1800);
       submitChatQuestion(
         { preventDefault() {} },
-        { displayText: displayPrompt, exploreFollowUp: true }
+        {
+          displayText: displayPrompt,
+          question: contextualQuestion,
+          retrievalQuery,
+          exploreFollowUp: true
+        }
       );
     });
     controls.append(explore);
@@ -698,14 +716,17 @@ function updateKnowledgeMode() {
 
 async function submitChatQuestion(event, followUpQuestion = null) {
   if (event && typeof event.preventDefault === 'function') event.preventDefault();
-  const exploreFollowUp = Boolean(
-    followUpQuestion && typeof followUpQuestion === 'object' && followUpQuestion.exploreFollowUp
-  );
-  const question = (
-    followUpQuestion && typeof followUpQuestion === 'object'
-      ? followUpQuestion.displayText
-      : followUpQuestion ?? elements.chatInput.value
-  ).trim();
+  const isFollowUpObject = Boolean(followUpQuestion && typeof followUpQuestion === 'object');
+  const exploreFollowUp = Boolean(isFollowUpObject && followUpQuestion.exploreFollowUp);
+  const displayText = isFollowUpObject
+    ? String(followUpQuestion.displayText || followUpQuestion.question || '').trim()
+    : String(followUpQuestion ?? elements.chatInput.value).trim();
+  const question = isFollowUpObject
+    ? String(followUpQuestion.question || followUpQuestion.displayText || '').trim()
+    : displayText;
+  const retrievalQuery = isFollowUpObject && followUpQuestion.retrievalQuery
+    ? String(followUpQuestion.retrievalQuery).trim()
+    : null;
   if (!question || chatBusy) return;
   if (!selectedLibraryId) {
     showToast('Create or select a library first.', true);
@@ -722,15 +743,19 @@ async function submitChatQuestion(event, followUpQuestion = null) {
   elements.chatHint.textContent = knowledgeMode === 'documents_only'
     ? 'Searching your library and preparing a grounded answer…'
     : 'Searching your library and preparing an answer with clearly separated knowledge sources…';
-  activeChatMessages.push({ role: 'user', content: question, sources: [] });
+  activeChatMessages.push({ role: 'user', content: displayText, sources: [] });
   renderChatMessages();
   elements.chatInput.value = '';
   try {
     const response = await sendRequest('library_ask', {
       library_id: selectedLibraryId,
       question,
+      ...(exploreFollowUp ? {
+        explore_follow_up: true,
+        display_question: displayText,
+        ...(retrievalQuery ? { retrieval_query: retrievalQuery } : {})
+      } : {}),
       knowledge_mode: knowledgeMode,
-      ...(exploreFollowUp ? { explore_follow_up: true } : {}),
       ...(activeConversationId ? { conversation_id: activeConversationId } : {})
     }, 'library_answer', 300000);
     activeConversationId = response.conversation_id;

@@ -130,6 +130,24 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertIn("Include safety cautions only when the supplied passages", self.engine.chat_messages[0]["content"])
         self.assertIn("Explore using paracord for shelter", self.engine.chat_messages[-1]["content"])
 
+    def test_explore_follow_up_uses_separate_retrieval_and_display_context(self) -> None:
+        result = answer_question(
+            self.database,
+            self.library_id,
+            "Expand on the selected shelter topic. Original question: What can I use paracord for?",
+            self.engine,
+            explore_follow_up=True,
+            retrieval_query="paracord shelter tarp tie frame members",
+            display_question="Explore using paracord for shelter",
+        )
+        self.assertIn("paracord shelter tarp", " ".join(self.engine.embed_calls[-1]))
+        self.assertIn("Original question: What can I use paracord for?", self.engine.chat_messages[-1]["content"])
+        with connect(self.database) as connection:
+            row = connection.execute(
+                "SELECT content FROM messages WHERE id = ?", (result.user_message_id,)
+            ).fetchone()
+        self.assertEqual(row["content"], "Explore using paracord for shelter")
+
     def test_documents_only_does_not_request_general_knowledge(self) -> None:
         answer_question(
             self.database, self.library_id, "When did it begin?", self.engine,
