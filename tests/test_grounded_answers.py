@@ -128,6 +128,8 @@ class GroundedAnswerTests(unittest.TestCase):
             self.engine, explore_follow_up=True,
         )
         self.assertIn("This is an Explore follow-up.", self.engine.chat_messages[0]["content"])
+        self.assertIn("Start immediately with the first new, substantive fact", self.engine.chat_messages[0]["content"])
+        self.assertIn("Do not add an introductory sentence or preamble", self.engine.chat_messages[0]["content"])
         self.assertIn("Include safety cautions only when the supplied passages", self.engine.chat_messages[0]["content"])
         self.assertIn("Explore using paracord for shelter", self.engine.chat_messages[-1]["content"])
 
