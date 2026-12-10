@@ -459,8 +459,8 @@ function renderAssistantResponse(response, sources, sectionType = null, original
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 1200);
-      const subjectMatch = String(originalQuestion || '').match(/\\bwhat\\s+can\\s+i\\s+use\\s+(.+?)\\s+for\\b/i)
-        || String(originalQuestion || '').match(/\\buse\\s+(.+?)\\s+for\\b/i);
+      const subjectMatch = String(originalQuestion || '').match(/\bwhat\s+can\s+i\s+use\s+(.+?)\s+for\b/i)
+        || String(originalQuestion || '').match(/\buse\s+(.+?)\s+for\b/i);
       const subject = subjectMatch ? subjectMatch[1].replace(/[?.,]+$/, '').trim() : '';
       const displayPrompt = topic
         ? (subject
@@ -554,8 +554,8 @@ function renderAssistantContent(message, originalQuestion = '') {
       // Models sometimes add a citation-free lead-in before the actual
       // document-backed entries. It adds no information, so omit it.
       if (sectionType === 'documents' && responses.length > 1 &&
-          /^(?:based on|according to) the (?:supplied|provided) documents\\b/i.test(responses[0]) &&
-          !/\\[S\\d+\\]/.test(responses[0]) && /:$/.test(responses[0].trim())) {
+          /^(?:based on|according to) the (?:supplied|provided) documents\b/i.test(responses[0]) &&
+          !/\[S\d+\\]/.test(responses[0]) && /:$/.test(responses[0].trim())) {
         responses = responses.slice(1);
       }
       for (const response of responses) {
