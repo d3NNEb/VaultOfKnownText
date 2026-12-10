@@ -476,26 +476,19 @@ function renderAssistantResponse(response, sources, sectionType = null, original
         : (sourceQuestion
           ? 'Explore ' + sourceQuestion.replace(/[?]+$/, '').trim()
           : 'Explore this answer in more detail');
-      const contextualQuestion = isGeneralKnowledge
-        ? [
-          'Explore this selected general-knowledge topic in greater depth using the AI model’s general knowledge only.',
-          sourceQuestion ? 'Original question: ' + sourceQuestion : '',
-          topic ? 'Selected topic: ' + topic : '',
-          responseContext ? 'Previously provided general-knowledge explanation: ' + responseContext : '',
-          'Expand with useful additional details and practical applications. Do not simply repeat the previous explanation. Do not refer to indexed documents or document search.'
-        ].filter(Boolean).join('\n\n')
-        : [
-          'Explore the selected topic in greater depth using only additional information supported by the indexed documents.',
-          sourceQuestion ? 'Original question: ' + sourceQuestion : '',
-          topic ? 'Selected topic: ' + topic : '',
-          responseContext ? 'Previously provided answer for this topic: ' + responseContext : '',
-          'Provide additional relevant details and practical applications. Do not simply repeat the previous answer.'
-        ].filter(Boolean).join('\n\n');
+      const contextualQuestion = [
+        'Explore the selected topic in greater depth. Keep document-supported information and general knowledge clearly separate.',
+        sourceQuestion ? 'Original question: ' + sourceQuestion : '',
+        topic ? 'Selected topic: ' + topic : '',
+        responseContext ? (isGeneralKnowledge
+          ? 'Previously provided general-knowledge explanation: ' + responseContext
+          : 'Previously provided document-backed explanation: ' + responseContext) : '',
+        'Provide useful additional details and practical applications. Do not simply repeat the previous explanation.'
+      ].filter(Boolean).join('\n\n');
       const priorSourceChunkIds = isGeneralKnowledge ? [] : resolvedSources
         .map(source => Number(source.chunk_id))
         .filter(chunkId => Number.isInteger(chunkId) && chunkId > 0);
-      const retrievalQuery = isGeneralKnowledge ? null
-        : [subject, topic, sourceQuestion].filter(Boolean).join(' ').slice(0, 300);
+      const retrievalQuery = [subject, topic, sourceQuestion].filter(Boolean).join(' ').slice(0, 300);
       submitChatQuestion(
         { preventDefault() {} },
         {
