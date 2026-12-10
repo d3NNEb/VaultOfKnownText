@@ -63,6 +63,8 @@ let libraries = [];
 let selectedLibraryId = null;
 let backendReady = false;
 let engineReady = false;
+let backendEventUnsubscribe;
+let setupEventUnsubscribe;
 let startupInProgress = false;
 let documentsLoadInProgress = false;
 let documentsSyncActive = false;
@@ -996,8 +998,8 @@ async function startEngine() {
 }
 
 async function initialize() {
-  window.vault.onBackendEvent(handleBackendEvent);
-  window.vault.onSetupEvent(handleSetupEvent);
+  if (!backendEventUnsubscribe) backendEventUnsubscribe = window.vault.onBackendEvent(handleBackendEvent);
+  if (!setupEventUnsubscribe) setupEventUnsubscribe = window.vault.onSetupEvent(handleSetupEvent);
   elements.startupRetry.hidden = true;
   elements.startupError.hidden = true;
   elements.startupProgress.hidden = true;
