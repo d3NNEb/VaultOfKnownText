@@ -963,8 +963,8 @@ function handleSetupEvent(event) {
 }
 
 function showStartupError(message) {
-  elements.startupHeading.textContent = 'We couldn’t finish setup';
-  elements.startupMessage.textContent = 'VaultOfKnownText could not prepare its local services.';
+  elements.startupHeading.textContent = 'We couldn’t start your workspace';
+  elements.startupMessage.textContent = 'VaultOfKnownText could not prepare or start its local services.';
   elements.startupError.textContent = message;
   elements.startupError.hidden = false;
   elements.startupRetry.hidden = false;
