@@ -150,7 +150,7 @@
 .answer-response{display:block;min-width:0}
 .answer-paragraph{white-space:pre-wrap;line-height:1.65}
 .answer-divider{border:0;border-top:1px solid #2b405a;margin:12px 0 9px}
-.answer-controls{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.answer-controls{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:10px}
 .inline-source-group{display:inline-flex;align-items:center;flex-wrap:wrap}
 .inline-source-button,.inline-explore-button{display:inline-flex;align-items:center;vertical-align:baseline;margin:0;padding:5px 9px;border:1px solid #355477;border-radius:6px;background:#142943;color:#a9ccfa;font:inherit;font-size:calc(9px + 2pt);font-weight:650;cursor:pointer}
 .inline-source-button:hover,.inline-explore-button:hover{border-color:#5793e8;background:#1b3557;color:#dceaff}
