@@ -98,7 +98,7 @@ CPU inference is included as a fallback, but performance depends on the computer
 - Node.js 22 or compatible current LTS
 - Python 3.12 for development and model acquisition
 - Python 3.14.x x64 for packaging the private Python runtime
-- Internet access to acquire the pinned runtime and models before building
+- Internet access to stage the private Python bootstrap when building; end users need internet for first-launch runtime/model setup
 
 ### Clone and install
 
@@ -120,7 +120,7 @@ These commands acquire the pinned llama.cpp runtime and model files. Downloads a
 
 On Windows, the development launcher uses py -3.12. Set VOKT_PYTHON to an explicit Python executable if needed.
 
-### Build the Windows offline installer
+### Build the Windows installer
 
 Install Python 3.14.x x64, then run:
 
