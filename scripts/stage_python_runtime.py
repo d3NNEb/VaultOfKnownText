@@ -23,6 +23,8 @@ LOCK_PATH = ROOT / "runtime" / "python-lock.json"
 REQUIREMENTS = ROOT / "backend" / "requirements.txt"
 CACHE_DIR = ROOT / ".cache" / "python-runtime"
 STAGE_DIR = ROOT / "runtime" / "python"
+BOOTSTRAP_DIR = ROOT / "release" / "bootstrap"
+BOOTSTRAP_ARCHIVE = BOOTSTRAP_DIR / "vokt-python-runtime-3.14.11-win-x64.zip"
 CHUNK_SIZE = 1024 * 1024
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 
@@ -184,6 +186,36 @@ def stage(item: dict) -> None:
     )
     subprocess.run([str(python_exe), "-c", smoke_test], cwd=ROOT, check=True)
     print(f"Staged private Python runtime: {STAGE_DIR}")
+    create_bootstrap_archive()
+
+
+def create_bootstrap_archive() -> Path:
+    """Create the separately downloadable, verified Python bootstrap package."""
+    if not (STAGE_DIR / "python.exe").is_file():
+        raise PythonRuntimeError("Cannot package the private Python runtime before staging it.")
+    BOOTSTRAP_DIR.mkdir(parents=True, exist_ok=True)
+    temporary = BOOTSTRAP_ARCHIVE.with_suffix(".zip.part")
+    temporary.unlink(missing_ok=True)
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
+            for source in sorted(STAGE_DIR.rglob("*")):
+                if source.is_file():
+                    bundle.write(source, Path("python") / source.relative_to(STAGE_DIR))
+        if not zipfile.is_zipfile(temporary):
+            raise PythonRuntimeError("The generated Python bootstrap package is not a valid ZIP archive.")
+        with zipfile.ZipFile(temporary) as bundle:
+            names = set(bundle.namelist())
+            if "python/python.exe" not in names or not any(name.startswith("python/Lib/site-packages/") for name in names):
+                raise PythonRuntimeError("The Python bootstrap package is missing its interpreter or dependencies.")
+        temporary.replace(BOOTSTRAP_ARCHIVE)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    digest = sha256_file(BOOTSTRAP_ARCHIVE)
+    print(f"Created first-run Python package: {BOOTSTRAP_ARCHIVE}")
+    print(f"Package size: {BOOTSTRAP_ARCHIVE.stat().st_size:,} bytes")
+    print(f"Package SHA-256: {digest}")
+    return BOOTSTRAP_ARCHIVE
 
 
 def main() -> int:
