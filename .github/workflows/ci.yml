@@ -43,3 +43,10 @@ jobs:
           python-version: "3.14.11"
       - name: Stage and smoke-test private Python runtime
         run: python scripts/stage_python_runtime.py
+      - name: Publish first-run Python bootstrap artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vokt-python-runtime-3.14.11-win-x64
+          path: release/bootstrap/vokt-python-runtime-3.14.11-win-x64.zip
+          if-no-files-found: error
+          retention-days: 30
