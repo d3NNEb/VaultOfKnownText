@@ -615,7 +615,7 @@ function renderChatMessages() {
       : null;
     const originalUserMessage = message.role === 'assistant'
       ? activeChatMessages.slice(0, index).reverse().find(item =>
-        item.role === 'user' && !/^\\s*explore\\s+/i.test(item.content || '')
+        item.role === 'user' && !/^\s*explore\s+/i.test(item.content || '')
       ) || previousUserMessage
       : null;
     const row = createElement('article', 'chat-message ' + message.role);
