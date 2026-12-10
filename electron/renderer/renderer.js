@@ -492,24 +492,8 @@ function renderAssistantResponse(response, sources, sectionType = null) {
   return block;
 }
 
-function renderAssistantContent(message) {
-  const content = createElement('div', 'message-content assistant-content');
-  const raw = String(message.content || '');
-  const sectionPattern = /^\*\*(From your documents|General knowledge \(AI model\))\*\*\s*$/gm;
-  const sections = Array.from(raw.matchAll(sectionPattern));
-
-  if (sections.length) {
-    sections.forEach((match, index) => {
-      const sectionStart = match.index + match[0].length;
-      const sectionEnd = index + 1 < sections.length ? sections[index + 1].index : raw.length;
-      const sectionText = raw.slice(sectionStart, sectionEnd).trim();
-      const sectionType = match[1] === 'General knowledge (AI model)' ? 'general' : 'documents';
-      if (sectionText) content.append(renderAssistantResponse(sectionText, message.sources, sectionType));
-    });
-    return content;
-  }
-
-  const lines = raw.split(/\r?\n/);
+function splitAssistantResponses(raw) {
+  const lines = String(raw || '').split(/\r?\n/);
   const responses = [];
   let current = [];
   const isBullet = line => /^\s*(?:[*-]|\d+[.)])\s+/.test(line);
@@ -535,7 +519,36 @@ function renderAssistantContent(message) {
     }
   }
   flush();
-  for (const response of responses) {
+  return responses;
+}
+
+function renderAssistantContent(message) {
+  const content = createElement('div', 'message-content assistant-content');
+  const raw = String(message.content || '');
+  const sectionPattern = /^\*\*(From your documents|General knowledge \(AI model\))\*\*\s*$/gm;
+  const sections = Array.from(raw.matchAll(sectionPattern));
+
+  if (sections.length) {
+    sections.forEach((match, index) => {
+      const sectionStart = match.index + match[0].length;
+      const sectionEnd = index + 1 < sections.length ? sections[index + 1].index : raw.length;
+      const sectionText = raw.slice(sectionStart, sectionEnd).trim();
+      const sectionType = match[1] === 'General knowledge (AI model)' ? 'general' : 'documents';
+      if (!sectionText) return;
+
+      // Keep each document answer as its own response block so its citations,
+      // Sources controls, and Explore action stay attached to that answer.
+      const responses = sectionType === 'documents'
+        ? splitAssistantResponses(sectionText)
+        : [sectionText];
+      for (const response of responses) {
+        content.append(renderAssistantResponse(response, message.sources, sectionType));
+      }
+    });
+    return content;
+  }
+
+  for (const response of splitAssistantResponses(raw)) {
     content.append(renderAssistantResponse(response, message.sources));
   }
   return content;
