@@ -45,9 +45,9 @@ def setup(resources: Path, data_root: Path) -> dict:
         runtime_dir,
         cache_dir / "llama",
         progress=lambda item: emit(
-            "runtime_download",
+            item.get("phase", "runtime_download"),
             "Downloading inference runtime components.",
-            **item,
+            **{key: value for key, value in item.items() if key != "phase"},
         ),
     )
 
@@ -58,9 +58,9 @@ def setup(resources: Path, data_root: Path) -> dict:
         data_root,
         progress=False,
         progress_callback=lambda item: emit(
-            "model_download",
+            item.get("phase", "model_download"),
             "Downloading AI models.",
-            **item,
+            **{key: value for key, value in item.items() if key != "phase"},
         ),
     )
 
