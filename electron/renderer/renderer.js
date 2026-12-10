@@ -459,26 +459,33 @@ function renderAssistantResponse(response, sources, sectionType = null, original
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 1200);
-      const subjectMatch = String(originalQuestion || '').match(/\bwhat\s+can\s+i\s+use\s+(.+?)\s+for\b/i)
-        || String(originalQuestion || '').match(/\buse\s+(.+?)\s+for\b/i);
+      // Explore follow-ups can themselves become the previous user message.
+      // Strip any existing Explore prefix before constructing the next label
+      // so repeated exploration never produces "Explore Explore ...".
+      const sourceQuestion = String(originalQuestion || '')
+        .replace(/^(?:\s*explore\s+)+/i, '')
+        .trim();
+      const subjectMatch = sourceQuestion.match(/\bwhat\s+can\s+i\s+use\s+(.+?)\s+for\b/i)
+        || sourceQuestion.match(/\busing\s+(.+?)\s+for\b/i)
+        || sourceQuestion.match(/\buse\s+(.+?)\s+for\b/i);
       const subject = subjectMatch ? subjectMatch[1].replace(/[?.,]+$/, '').trim() : '';
       const displayPrompt = topic
         ? (subject
           ? 'Explore using ' + subject + ' for ' + topic.toLowerCase()
           : 'Explore ' + topic.toLowerCase() + ' in more detail')
-        : (originalQuestion
-          ? 'Explore ' + originalQuestion.replace(/[?]+$/, '').trim()
+        : (sourceQuestion
+          ? 'Explore ' + sourceQuestion.replace(/[?]+$/, '').trim()
           : 'Explore this answer in more detail');
       const contextualQuestion = [
         'Explore the selected topic in greater depth using only additional information supported by the indexed documents.',
-        originalQuestion ? 'Original question: ' + originalQuestion : '',
+        sourceQuestion ? 'Original question: ' + sourceQuestion : '',
         topic ? 'Selected topic: ' + topic : '',
         responseContext ? 'Previously provided answer for this topic: ' + responseContext : '',
         'Provide additional relevant details and practical applications. Do not simply repeat the previous answer.'
       ].filter(Boolean).join('\n\n');
       // Keep the embedding query short and focused. Carry the cited chunks
       // separately so Explore retains the evidence that supported this answer.
-      const retrievalQuery = [subject, topic, originalQuestion]
+      const retrievalQuery = [subject, topic, sourceQuestion]
         .filter(Boolean).join(' ').slice(0, 300);
       const priorSourceChunkIds = resolvedSources
         .map(source => Number(source.chunk_id))
