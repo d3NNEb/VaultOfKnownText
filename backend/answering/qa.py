@@ -266,16 +266,13 @@ def answer_question(
                     "If you do not know, say so."
                 ),
             },
-            *[dict(item) for item in history],
             {
                 "role": "user",
                 "content": (
-                    f"Question:\n{question.strip()}\n\n"
-                    "The document-based portion of this answer is shown separately and must not "
-                    "be presented as general model knowledge. Provide useful complementary "
-                    "general knowledge without claiming it came from the documents. "
-                    "Avoid repeating the document answer unless needed for clarity.\n\n"
-                    f"Document answer (for context only):\n{document_section}"
+                    f"Question:\n{(display_question or question).strip()}\n\n"
+                    "Answer independently using general knowledge only. Provide useful "
+                    "information about the subject without referring to any document search, "
+                    "document answer, source passage, or library."
                 ),
             },
         ]
