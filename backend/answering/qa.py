@@ -85,6 +85,8 @@ def _build_messages(
     question: str,
     sources: tuple[AnswerSource, ...],
     history: tuple[dict[str, str], ...] = (),
+    *,
+    explore_follow_up: bool = False,
 ) -> list[dict[str, str]]:
     source_text = "\n\n".join(
         f"[{source.source_id}] Document: {source.filename}\n"
@@ -118,6 +120,13 @@ def _build_messages(
         "factual claims only with source IDs in the current passages; never reuse citation "
         "markers from earlier turns."
     )
+    if explore_follow_up:
+        system += (
+            " This is an Explore follow-up. Expand the specific topic requested using "
+            "additional details from the current retrieved passages. Do not repeat the "
+            "previous answer. Include safety cautions only when the supplied passages "
+            "explicitly state them. Do not add sections about missing information."
+        )
     user = (
         f"Question:\n{question.strip()}\n\n"
         "Retrieved source passages for this turn:\n"
@@ -156,10 +165,13 @@ def answer_question(
     conversation_id: str | None = None,
     limit: int = 6,
     knowledge_mode: str = "documents_only",
+    explore_follow_up: bool = False,
 ) -> AnswerResult:
     """Retrieve document evidence and optionally supplement it with model knowledge."""
     if knowledge_mode not in {"documents_only", "documents_and_general"}:
         raise ValueError("knowledge_mode must be documents_only or documents_and_general.")
+    if not isinstance(explore_follow_up, bool):
+        raise ValueError("explore_follow_up must be a boolean.")
     if not isinstance(question, str) or not question.strip():
         raise ValueError("Question cannot be empty.")
     if conversation_id is not None and (
@@ -202,7 +214,9 @@ def answer_question(
     sources = tuple(
         _source_from_result(index, item) for index, item in enumerate(retrieved, start=1)
     )
-    messages = _build_messages(question, sources, history)
+    messages = _build_messages(
+        question, sources, history, explore_follow_up=explore_follow_up
+    )
     generated = engine.chat(messages, temperature=0.1, max_tokens=900)
     if not isinstance(generated, str) or not generated.strip():
         raise ValueError("Inference provider returned an empty answer.")

@@ -121,6 +121,15 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertEqual(len(result.sources), 1)
         self.assertFalse(result.abstained)
 
+    def test_explore_follow_up_guidance_stays_in_system_prompt(self) -> None:
+        answer_question(
+            self.database, self.library_id, "Explore using paracord for shelter",
+            self.engine, explore_follow_up=True,
+        )
+        self.assertIn("This is an Explore follow-up.", self.engine.chat_messages[0]["content"])
+        self.assertIn("Include safety cautions only when the supplied passages", self.engine.chat_messages[0]["content"])
+        self.assertIn("Explore using paracord for shelter", self.engine.chat_messages[-1]["content"])
+
     def test_documents_only_does_not_request_general_knowledge(self) -> None:
         answer_question(
             self.database, self.library_id, "When did it begin?", self.engine,
