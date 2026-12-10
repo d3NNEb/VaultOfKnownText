@@ -172,7 +172,7 @@
           <div>
             <div class="eyebrow">GROUNDED ANSWERS</div>
             <h1>Ask your vault</h1>
-            <p class="page-description">Ask questions across your indexed documents. Answers are grounded in retrieved passages and include source references.</p>
+            <p class="page-description">Ask questions using your indexed documents, the AI model’s general knowledge, or both. Each answer clearly identifies where its information comes from.</p>
           </div>
           <div class="chat-heading-actions">
             <label class="knowledge-mode-control" for="knowledge-mode-select">
@@ -203,12 +203,12 @@
             <div id="chat-empty" class="chat-empty">
               <div class="chat-empty-mark">⌕</div>
               <h2>What would you like to know?</h2>
-              <p>Ask a question about the documents in your selected library. Answers include references to the passages they come from.</p>
+              <p>Ask about your documents or ask a general question. Answers clearly distinguish document evidence from the AI model’s learned knowledge.</p>
             </div>
             <div id="chat-messages" class="chat-messages" aria-live="polite" hidden></div>
             <form id="chat-form" class="chat-composer">
               <label class="visually-hidden" for="chat-input">Your question</label>
-              <textarea id="chat-input" rows="3" maxlength="6000" placeholder="Ask a question about your documents…" required></textarea>
+              <textarea id="chat-input" rows="3" maxlength="6000" placeholder="Ask about your documents or anything else…" required></textarea>
               <div class="composer-footer">
                 <span id="chat-hint">Answers use only evidence found in this library.</span>
                 <button id="chat-send" class="primary-button" type="submit" disabled>Send question</button>
