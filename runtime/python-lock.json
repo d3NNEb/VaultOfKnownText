@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "python": {
+    "version": "3.14.11",
+    "architecture": "win_amd64",
+    "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embeddable-amd64.zip",
+    "sizeBytes": 12663876,
+    "sha256": "516a66eb4ac3e0ae7d3ec16ae637f7857b4e7e50bfd7655a66a3c483cfbc8c47",
+    "manifestUrl": "https://www.python.org/ftp/python/3.14.11/windows-3.14.11.json"
+  }
+}

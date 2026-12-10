@@ -76,13 +76,24 @@ class LlamaCppRuntime:
         if generation_relative.is_absolute() or embedding_relative.is_absolute():
             raise LlamaCppRuntimeError("Model manifest artifact paths must be relative.")
         data_root = ensure_app_directories()["root"]
-        generation_model = (data_root / generation_relative).resolve()
-        embedding_location = (data_root / embedding_relative).resolve()
+        resource_root_resolved = resource_root.resolve()
         data_root_resolved = data_root.resolve()
-        if not generation_model.is_relative_to(data_root_resolved) or not embedding_location.is_relative_to(data_root_resolved):
-            raise LlamaCppRuntimeError(
-                "Model manifest artifact paths must remain inside the application data directory."
-            )
+
+        def resolve_model_path(relative_path: Path) -> Path:
+            if relative_path.is_absolute() or ".." in relative_path.parts:
+                raise LlamaCppRuntimeError("Model manifest artifact paths must be safe relative paths.")
+            bundled_path = (resource_root / relative_path).resolve()
+            if not bundled_path.is_relative_to(resource_root_resolved):
+                raise LlamaCppRuntimeError("Bundled model path escapes the application resources directory.")
+            if bundled_path.is_file():
+                return bundled_path
+            user_model_path = (data_root / relative_path).resolve()
+            if not user_model_path.is_relative_to(data_root_resolved):
+                raise LlamaCppRuntimeError("Model path escapes the application data directory.")
+            return user_model_path
+
+        generation_model = resolve_model_path(generation_relative)
+        embedding_location = resolve_model_path(embedding_relative)
         if embedding_location.is_dir():
             candidates = sorted(embedding_location.glob("*.gguf"))
             if len(candidates) > 1:

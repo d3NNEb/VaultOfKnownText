@@ -2,16 +2,19 @@
   "name": "vaultofknowntext",
   "version": "0.1.0",
   "private": true,
-  "description": "Offline-first Windows document knowledge assistant",
+  "description": "Local document knowledge assistant for Windows",
   "main": "electron/main/main.js",
   "scripts": {
     "dev": "electron .",
     "start": "electron .",
-    "build": "electron-builder --win nsis --x64",
+    "build": "npm run build:stage && electron-builder --win nsis --x64",
     "test": "node --test",
     "test:backend": "py -3.12 -m unittest discover -s tests -v",
-    "runtime:install": "py -3.12 scripts/install_llama_runtime.py",
-    "models:install": "py -3.12 -m scripts.download_models"
+    "runtime:install": "py -3.14 scripts/install_llama_runtime.py",
+    "models:install": "py -3.12 -m scripts.download_models",
+    "python:stage": "py -3.14 scripts/stage_python_runtime.py",
+    "build:stage": "npm run runtime:install && npm run python:stage && npm run models:stage",
+    "models:stage": "py -3.14 scripts/stage_models.py"
   },
   "devDependencies": {
     "electron": "39.8.10",
@@ -39,12 +42,12 @@
         ]
       },
       {
-        "from": "models/manifest.json",
-        "to": "models/manifest.json"
-      },
-      {
         "from": "runtime",
         "to": "runtime"
+      },
+      {
+        "from": "resources/models",
+        "to": "models"
       }
     ],
     "win": {
