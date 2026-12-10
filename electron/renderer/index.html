@@ -174,7 +174,16 @@
             <h1>Ask your vault</h1>
             <p class="page-description">Ask questions across your indexed documents. Answers are grounded in retrieved passages and include source references.</p>
           </div>
-          <button id="new-chat-button" class="secondary-button" type="button">＋ New chat</button>
+          <div class="chat-heading-actions">
+            <label class="knowledge-mode-control" for="knowledge-mode-select">
+              <span>ANSWER KNOWLEDGE</span>
+              <select id="knowledge-mode-select" aria-label="Answer knowledge mode">
+                <option value="documents_and_general" selected>Documents + General Knowledge</option>
+                <option value="documents_only">Documents Only</option>
+              </select>
+            </label>
+            <button id="new-chat-button" class="secondary-button" type="button">＋ New chat</button>
+          </div>
         </div>
 
         <div class="chat-workspace">
