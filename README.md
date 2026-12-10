@@ -2,7 +2,7 @@
 
 **A private, fully local document knowledge assistant for Windows.**
 
-VaultOfKnownText turns your documents into a searchable, conversational knowledge library. Add individual files or watch folders, let the local engine index and embed them, and ask questions answered from your own documents with expandable source references.
+VaultOfKnownText turns your documents into a searchable, conversational knowledge library. Add individual files or watch folders, let the local engine index and embed them, and ask questions answered using your documents, the model’s built-in general knowledge, or both—with each source clearly distinguished.
 
 > **Your documents stay on your computer.** Document extraction, indexing, embeddings, search, and AI answers run locally using bundled software and models. No cloud AI account, API key, or online service is required for normal use.
 
@@ -14,7 +14,8 @@ VaultOfKnownText turns your documents into a searchable, conversational knowledg
 - **Watched folders** — recursively discover new and changed files and synchronize the index in the background.
 - **Persistent exclusions** — removing a document from the index keeps it excluded from watched-folder scans until you explicitly add it again.
 - **Hybrid search** — combines SQLite full-text search with local vector similarity.
-- **Grounded Q&A** — ask questions across a library and receive answers with expandable source excerpts and document locations.
+- **Dual-source Q&A** — combine retrieved document evidence with the generation model’s built-in general knowledge, or choose **Documents Only** for strict document-grounded answers.
+- **Clear answer provenance** — document-backed answers retain expandable source excerpts and locations; model-generated general knowledge is separately labeled and has no document-source controls.
 - **Conversation history** — revisit previous conversations and ask follow-up questions.
 - **Local inference** — llama.cpp runs separate generation and embedding servers on the same computer.
 - **GPU acceleration and CPU support** — the runtime includes CUDA and CPU builds; CUDA is preferred when available.
@@ -44,8 +45,9 @@ After setup completes, document processing, indexing, search, embeddings, and AI
 3. After setup finishes, create or select a library.
 4. Add individual documents or register a folder to watch.
 5. Documents are processed automatically; there is no separate Generate embeddings step.
-6. Open **Ask your vault**, ask a question, and inspect the source references attached to the answer.
-7. Continue previous conversations or start a new one.
+6. Open **Ask your vault** and choose **Documents + General Knowledge** or **Documents Only**. The default combines both knowledge sources while clearly separating them in the answer.
+7. Inspect expandable source references for the document section; general-knowledge content is labeled as model-generated and is not verified against your library.
+8. Continue previous conversations or start a new one.
 
 Watched-folder processing runs sequentially. Unchanged documents that already have embeddings are left alone during subsequent scans. Failed documents can be retried. Removing a document removes its indexed content but leaves the original file untouched; a persistent exclusion prevents a watched folder from immediately adding it again. Explicitly selecting that file through **Add documents** adds it back.
 
