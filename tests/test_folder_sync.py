@@ -9,13 +9,12 @@ from types import SimpleNamespace
 from backend.core.database import connect, initialize_database
 from backend.ingestion.folders import (
     add_watched_folder,
-    clear_document_exclusion,
     list_watched_folders,
     remove_watched_folder,
     register_folder_inventory,
     sync_folder,
 )
-from backend.ingestion.service import create_library, delete_document
+from backend.ingestion.service import clear_document_exclusion, create_library, delete_document
 
 
 class FakeFolderEngine:
