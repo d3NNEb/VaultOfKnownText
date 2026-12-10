@@ -149,7 +149,12 @@ app.on('before-quit', event => {
     if (finished) return;
     if (process.platform === 'win32' && child.pid) {
       // Kill only this backend's process tree, not unrelated llama-server instances.
-      execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], () => finish());
+      execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], error => {
+        if (error) {
+          try { child.kill(); } catch { /* already exited */ }
+        }
+        finish();
+      });
     } else {
       try { child.kill('SIGTERM'); } catch { /* already exited */ }
       finish();
