@@ -166,12 +166,22 @@ def answer_question(
     limit: int = 6,
     knowledge_mode: str = "documents_only",
     explore_follow_up: bool = False,
+    retrieval_query: str | None = None,
+    display_question: str | None = None,
 ) -> AnswerResult:
     """Retrieve document evidence and optionally supplement it with model knowledge."""
     if knowledge_mode not in {"documents_only", "documents_and_general"}:
         raise ValueError("knowledge_mode must be documents_only or documents_and_general.")
     if not isinstance(explore_follow_up, bool):
         raise ValueError("explore_follow_up must be a boolean.")
+    if retrieval_query is not None and (
+        not isinstance(retrieval_query, str) or not retrieval_query.strip()
+    ):
+        raise ValueError("retrieval_query must be a non-empty string when provided.")
+    if display_question is not None and (
+        not isinstance(display_question, str) or not display_question.strip()
+    ):
+        raise ValueError("display_question must be a non-empty string when provided.")
     if not isinstance(question, str) or not question.strip():
         raise ValueError("Question cannot be empty.")
     if conversation_id is not None and (
@@ -210,7 +220,11 @@ def answer_question(
                 for row in reversed(rows)
             )
 
-    retrieved = hybrid_search(database_path, library_id, question, engine, limit=limit)
+    # Explore follow-ups use a focused, context-rich retrieval query while the
+    # full question/context is sent to the answer model.
+    retrieved = hybrid_search(
+        database_path, library_id, retrieval_query or question, engine, limit=limit
+    )
     sources = tuple(
         _source_from_result(index, item) for index, item in enumerate(retrieved, start=1)
     )
@@ -284,7 +298,7 @@ def answer_question(
             raise ValueError("Conversation belongs to a different library.")
         connection.execute(
             "INSERT INTO messages(id, conversation_id, role, content) VALUES (?, ?, 'user', ?)",
-            (user_message_id, conversation_id, question.strip()),
+            (user_message_id, conversation_id, (display_question or question).strip()),
         )
         connection.execute(
             "INSERT INTO messages(id, conversation_id, role, content) VALUES (?, ?, 'assistant', ?)",
