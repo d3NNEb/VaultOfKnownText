@@ -168,6 +168,49 @@ class GroundedAnswerTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(row["content"], "Explore using paracord for shelter")
 
+    def test_explore_follow_up_does_not_replay_large_conversation_history(self) -> None:
+        first = answer_question(
+            self.database, self.library_id, "When did it begin?", self.engine
+        )
+        result = answer_question(
+            self.database,
+            self.library_id,
+            "Explore the selected topic. Original question: When did it begin?",
+            self.engine,
+            conversation_id=first.conversation_id,
+            explore_follow_up=True,
+            retrieval_query="project began 2024",
+            display_question="Explore the project date",
+        )
+        self.assertEqual(len(self.engine.chat_messages), 2)
+        prompt_text = "\n".join(item["content"] for item in self.engine.chat_messages)
+        self.assertNotIn("The project began in 2024. [S1]", prompt_text)
+        self.assertIn("Original question: When did it begin?", prompt_text)
+        self.assertFalse(result.abstained)
+
+    def test_explore_follow_up_limits_retrieved_context(self) -> None:
+        large_path = self.root / "many_chunks.txt"
+        large_path.write_text(
+            "Paracord can support a shelter ridgeline and tarp. " * 500,
+            encoding="utf-8",
+        )
+        ingested = ingest_document(
+            self.database, self.library_id, large_path,
+            max_words=20, overlap_words=0,
+        )
+        embed_document(self.database, ingested.document_id, self.engine)
+        self.engine.answer = "Use paracord to support a shelter ridgeline. [S1]"
+        result = answer_question(
+            self.database,
+            self.library_id,
+            "Explore using paracord for shelter",
+            self.engine,
+            explore_follow_up=True,
+            limit=6,
+        )
+        self.assertLessEqual(len(result.sources), 4)
+        self.assertTrue(all(len(source.excerpt) <= 1600 for source in result.sources))
+
     def test_documents_only_does_not_request_general_knowledge(self) -> None:
         answer_question(
             self.database, self.library_id, "When did it begin?", self.engine,
