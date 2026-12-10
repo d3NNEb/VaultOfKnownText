@@ -11,11 +11,14 @@ from pathlib import Path
 import shutil
 import sys
 
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from backend.core.paths import get_data_root
 from scripts.download_models import load_model_plan
 
-
-ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = ROOT / "runtime" / "lock.json"
 MANIFEST_PATH = ROOT / "models" / "manifest.json"
 STAGE_DIR = ROOT / "resources" / "models"
