@@ -444,8 +444,9 @@ function renderAssistantResponse(response, sources, sectionType = null, original
     .map(sourceId => (sources || []).find(item => item.source_id === sourceId))
     .filter(Boolean);
 
-  if (sectionType !== 'general') {
-    const topicMatch = response.match(/^\s*(?:[*-]|\d+[.)])\s+\*\*(.+?):?\*\*/);
+  {
+    const isGeneralKnowledge = sectionType === 'general';
+    const topicMatch = response.match(/^\s*(?:(?:[*-]|\d+[.)])\s+)?\*\*(.+?):?\*\*/);
     const topic = topicMatch
       ? topicMatch[1].trim().replace(/\s+/g, ' ')
       : null;
@@ -460,8 +461,7 @@ function renderAssistantResponse(response, sources, sectionType = null, original
         .trim()
         .slice(0, 1200);
       // Explore follow-ups can themselves become the previous user message.
-      // Strip any existing Explore prefix before constructing the next label
-      // so repeated exploration never produces "Explore Explore ...".
+      // Strip existing prefixes so chained exploration stays readable.
       const sourceQuestion = String(originalQuestion || '')
         .replace(/^(?:\s*explore\s+)+/i, '')
         .trim();
@@ -476,28 +476,35 @@ function renderAssistantResponse(response, sources, sectionType = null, original
         : (sourceQuestion
           ? 'Explore ' + sourceQuestion.replace(/[?]+$/, '').trim()
           : 'Explore this answer in more detail');
-      const contextualQuestion = [
-        'Explore the selected topic in greater depth using only additional information supported by the indexed documents.',
-        sourceQuestion ? 'Original question: ' + sourceQuestion : '',
-        topic ? 'Selected topic: ' + topic : '',
-        responseContext ? 'Previously provided answer for this topic: ' + responseContext : '',
-        'Provide additional relevant details and practical applications. Do not simply repeat the previous answer.'
-      ].filter(Boolean).join('\n\n');
-      // Keep the embedding query short and focused. Carry the cited chunks
-      // separately so Explore retains the evidence that supported this answer.
-      const retrievalQuery = [subject, topic, sourceQuestion]
-        .filter(Boolean).join(' ').slice(0, 300);
-      const priorSourceChunkIds = resolvedSources
+      const contextualQuestion = isGeneralKnowledge
+        ? [
+          'Explore this selected general-knowledge topic in greater depth using the AI model’s general knowledge only.',
+          sourceQuestion ? 'Original question: ' + sourceQuestion : '',
+          topic ? 'Selected topic: ' + topic : '',
+          responseContext ? 'Previously provided general-knowledge explanation: ' + responseContext : '',
+          'Expand with useful additional details and practical applications. Do not simply repeat the previous explanation. Do not refer to indexed documents or document search.'
+        ].filter(Boolean).join('\n\n')
+        : [
+          'Explore the selected topic in greater depth using only additional information supported by the indexed documents.',
+          sourceQuestion ? 'Original question: ' + sourceQuestion : '',
+          topic ? 'Selected topic: ' + topic : '',
+          responseContext ? 'Previously provided answer for this topic: ' + responseContext : '',
+          'Provide additional relevant details and practical applications. Do not simply repeat the previous answer.'
+        ].filter(Boolean).join('\n\n');
+      const priorSourceChunkIds = isGeneralKnowledge ? [] : resolvedSources
         .map(source => Number(source.chunk_id))
         .filter(chunkId => Number.isInteger(chunkId) && chunkId > 0);
+      const retrievalQuery = isGeneralKnowledge ? null
+        : [subject, topic, sourceQuestion].filter(Boolean).join(' ').slice(0, 300);
       submitChatQuestion(
         { preventDefault() {} },
         {
           displayText: displayPrompt,
           question: contextualQuestion,
-          retrievalQuery,
+          ...(retrievalQuery ? { retrievalQuery } : {}),
           priorSourceChunkIds,
-          exploreFollowUp: true
+          exploreFollowUp: true,
+          generalKnowledgeFollowUp: isGeneralKnowledge
         }
       );
     });
@@ -575,9 +582,7 @@ function renderAssistantContent(message, originalQuestion = '') {
 
       // Keep each document answer as its own response block so its citations,
       // Sources controls, and Explore action stay attached to that answer.
-      let responses = sectionType === 'documents'
-        ? splitAssistantResponses(sectionText)
-        : [sectionText];
+      let responses = splitAssistantResponses(sectionText);
       // Models sometimes add a citation-free lead-in before the actual
       // document-backed entries. It adds no information, so omit it.
       if (sectionType === 'documents' && responses.length > 1 &&
@@ -727,6 +732,7 @@ async function submitChatQuestion(event, followUpQuestion = null) {
   if (event && typeof event.preventDefault === 'function') event.preventDefault();
   const isFollowUpObject = Boolean(followUpQuestion && typeof followUpQuestion === 'object');
   const exploreFollowUp = Boolean(isFollowUpObject && followUpQuestion.exploreFollowUp);
+  const generalKnowledgeFollowUp = Boolean(isFollowUpObject && followUpQuestion.generalKnowledgeFollowUp);
   const displayText = isFollowUpObject
     ? String(followUpQuestion.displayText || followUpQuestion.question || '').trim()
     : String(followUpQuestion ?? elements.chatInput.value).trim();
@@ -752,9 +758,11 @@ async function submitChatQuestion(event, followUpQuestion = null) {
   elements.chatInput.disabled = true;
   elements.chatSend.disabled = true;
   elements.chatSend.textContent = 'Thinking…';
-  elements.chatHint.textContent = knowledgeMode === 'documents_only'
-    ? 'Searching your library and preparing a grounded answer…'
-    : 'Searching your library and preparing an answer with clearly separated knowledge sources…';
+  elements.chatHint.textContent = generalKnowledgeFollowUp
+    ? 'Expanding the selected topic using general knowledge…'
+    : knowledgeMode === 'documents_only'
+      ? 'Searching your library and preparing a grounded answer…'
+      : 'Searching your library and preparing an answer with clearly separated knowledge sources…';
   activeChatMessages.push({ role: 'user', content: displayText, sources: [] });
   renderChatMessages();
   elements.chatInput.value = '';
@@ -768,7 +776,8 @@ async function submitChatQuestion(event, followUpQuestion = null) {
         ...(retrievalQuery ? { retrieval_query: retrievalQuery } : {}),
         ...(priorSourceChunkIds.length ? { prior_source_chunk_ids: priorSourceChunkIds } : {})
       } : {}),
-      knowledge_mode: knowledgeMode,
+      ...(generalKnowledgeFollowUp ? { general_knowledge_follow_up: true } : {}),
+      knowledge_mode: generalKnowledgeFollowUp ? 'documents_and_general' : knowledgeMode,
       ...(activeConversationId ? { conversation_id: activeConversationId } : {})
     }, 'library_answer', 300000);
     activeConversationId = response.conversation_id;
