@@ -13,7 +13,7 @@
     "runtime:install": "py -3.14 scripts/install_llama_runtime.py",
     "models:install": "py -3.12 -m scripts.download_models",
     "python:stage": "py -3.14 scripts/stage_python_runtime.py",
-    "build:stage": "npm run runtime:install && npm run python:stage && npm run models:stage",
+    "build:stage": "npm run python:stage",
     "models:stage": "py -3.14 scripts/stage_models.py"
   },
   "devDependencies": {
@@ -42,12 +42,28 @@
         ]
       },
       {
-        "from": "runtime",
-        "to": "runtime"
+        "from": "scripts",
+        "to": "scripts",
+        "filter": [
+          "**/*.py",
+          "!**/__pycache__/**"
+        ]
       },
       {
-        "from": "resources/models",
-        "to": "models"
+        "from": "runtime/lock.json",
+        "to": "runtime/lock.json"
+      },
+      {
+        "from": "models/manifest.json",
+        "to": "models/manifest.json"
+      },
+      {
+        "from": "build/bootstrap/vokt-python-runtime-3.14.11-win-x64.zip",
+        "to": "bootstrap/vokt-python-runtime-3.14.11-win-x64.zip"
+      },
+      {
+        "from": "build/bootstrap/bootstrap-lock.json",
+        "to": "bootstrap/bootstrap-lock.json"
       }
     ],
     "win": {

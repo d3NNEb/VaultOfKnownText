@@ -6,7 +6,7 @@
 - Node.js 22 or compatible current LTS
 - Python 3.12 for development and model acquisition
 - Python 3.14.x x64 for private Python runtime staging during packaging
-- Internet access to acquire pinned runtime/model artifacts before building
+- Internet access to acquire the private Python bootstrap during packaging; end users need internet for first-launch runtime/model setup
 
 ## Clone and install
 
@@ -45,7 +45,7 @@ Run Node tests and JavaScript syntax checks:
     node --check electron/preload/preload.js
     node --check electron/renderer/renderer.js
 
-The backend suite is the primary automated regression suite. The current npm test command reports zero Node test cases; JavaScript syntax checks are separate checks. GitHub Actions runs backend tests, JavaScript checks, and private Python-runtime staging on Windows.
+The backend suite is the primary automated regression suite. The current npm test command reports zero Node test cases; JavaScript syntax checks are separate checks. GitHub Actions runs backend tests, JavaScript checks, private Python-runtime staging, and a Windows installer build.
 
 ## Current application capabilities
 
@@ -61,17 +61,16 @@ The backend suite is the primary automated regression suite. The current npm tes
 - llama.cpp generation and embedding servers, with CUDA and CPU runtime builds.
 - Electron shutdown coordination that gives the backend time to stop its watcher and inference child processes, with a bounded Windows process-tree fallback.
 
-## Build the Windows offline installer
+## Build the Windows installer
 
-The packaging pipeline stages all application runtime components and model weights before electron-builder runs.
+The packaging pipeline creates a small installer containing the application and its private Python bootstrap. The multi-gigabyte inference runtime archives and model weights are acquired by the installed app during first launch.
 
 ### Build-machine prerequisites
 
 1. Install Node.js 22 (or compatible current LTS).
-2. Install Python 3.12 for development/model acquisition commands.
-3. Install Python 3.14.x x64. The staging script accepts a 3.14.x x64 host interpreter and creates the pinned private Python 3.14.11 runtime included in the package.
-4. Acquire the llama.cpp runtime and install model files using the commands above.
-5. Confirm the current user's model directory contains the expected verified model files.
+2. Install Python 3.12 for development and backend tests.
+3. Install Python 3.14.x x64. The staging script accepts a 3.14.x x64 host interpreter and creates the pinned private Python 3.14.11 runtime with backend dependencies.
+4. Internet access is required while staging the private Python runtime and its pinned dependencies.
 
 ### Build
 
@@ -79,12 +78,10 @@ The packaging pipeline stages all application runtime components and model weigh
 
 The build script runs these stages:
 
-- runtime:install — stages the pinned llama.cpp CPU and CUDA runtime files.
-- python:stage — creates the private Python runtime, installs backend dependencies, and runs a smoke test.
-- models:stage — copies verified model files into resources/models for packaging.
-- electron-builder — creates the Windows NSIS Web installer and companion package.
+- python:stage — downloads and verifies the pinned embeddable Python archive, installs backend dependencies into it, runs an import smoke test, and creates a separate bootstrap ZIP plus integrity manifest.
+- electron-builder — packages the application, backend, setup scripts, runtime lock, model manifest, and private Python bootstrap into the NSIS Web installer.
 
-The source model files in %LOCALAPPDATA%\VaultOfKnownText\models are copied, not moved. Staging files under the repository are build artifacts and do not replace the user's source documents, application database, or installed model files.
+The llama.cpp runtime binaries and GGUF model files are not staged into the installer. They are downloaded on first launch into %LOCALAPPDATA%\VaultOfKnownText, verified against the pinned SHA-256 values, and cached for retry. The build does not modify the user's database, source documents, or existing model files.
 
 ### Output and distribution
 
@@ -96,12 +93,12 @@ The current build target is nsis-web. The matching files are written under:
 
 **Both files are required.** Keep the setup executable and its matching .nsis.7z companion archive in the same directory. The setup executable checks for the local companion package and uses it when present; this allows installation without downloading the package. If the companion archive is missing, the web installer may attempt to download it and therefore requires network access.
 
-A clean Windows installation using the two files with the network disconnected has been tested successfully. The installed application was also launched and used offline. When publishing a release, attach both files to the same GitHub Release and make it clear that they must be downloaded together.
+The two installer files are still required together. This only makes the application installation itself local; **the first launch requires an internet connection** to acquire the inference runtime and models. Once first-run setup finishes, disconnecting the network should not affect normal application use. The new first-run path still requires a packaged Windows end-to-end test before release.
 
 ### Release validation notes
 
 - A successful build does not, by itself, prove the installer works. Test the actual setup executable with its companion archive.
-- For an offline-install test, uninstall the previous application, disconnect the network, install using the two files side by side, launch the application, start the engine, and test document indexing and Q&A.
+- For first-run validation, uninstall the previous application, install using the two files side by side, launch with internet access, allow all downloads and SHA-256 checks to finish, then disconnect the network and test engine startup, document indexing, and Q&A.
 - Test CUDA on a supported NVIDIA system. CPU runtime support is included, but CPU-only performance and compatibility should be validated separately on representative hardware before making broad performance claims.
 - Review the pinned llama.cpp build status and third-party license notices before changing or publishing a new runtime/model combination.
 - Preserve the exact pair of installer artifacts produced by the same build. Do not mix a setup executable with an archive from a different build.

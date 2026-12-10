@@ -23,7 +23,7 @@ LOCK_PATH = ROOT / "runtime" / "python-lock.json"
 REQUIREMENTS = ROOT / "backend" / "requirements.txt"
 CACHE_DIR = ROOT / ".cache" / "python-runtime"
 STAGE_DIR = ROOT / "runtime" / "python"
-BOOTSTRAP_DIR = ROOT / "release" / "bootstrap"
+BOOTSTRAP_DIR = ROOT / "build" / "bootstrap"
 BOOTSTRAP_ARCHIVE = BOOTSTRAP_DIR / "vokt-python-runtime-3.14.11-win-x64.zip"
 CHUNK_SIZE = 1024 * 1024
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
@@ -212,6 +212,17 @@ def create_bootstrap_archive() -> Path:
         temporary.unlink(missing_ok=True)
         raise
     digest = sha256_file(BOOTSTRAP_ARCHIVE)
+    lock = {
+        "schemaVersion": 1,
+        "archive": BOOTSTRAP_ARCHIVE.name,
+        "sizeBytes": BOOTSTRAP_ARCHIVE.stat().st_size,
+        "sha256": digest,
+        "pythonVersion": "3.14.11",
+    }
+    lock_path = BOOTSTRAP_DIR / "bootstrap-lock.json"
+    lock_temporary = lock_path.with_suffix(".json.part")
+    lock_temporary.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    lock_temporary.replace(lock_path)
     print(f"Created first-run Python package: {BOOTSTRAP_ARCHIVE}")
     print(f"Package size: {BOOTSTRAP_ARCHIVE.stat().st_size:,} bytes")
     print(f"Package SHA-256: {digest}")

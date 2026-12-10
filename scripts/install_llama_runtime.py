@@ -1,11 +1,12 @@
 """Download, verify, and stage pinned llama.cpp Windows runtime archives.
 
-This is a build-time tool. It never runs as part of normal application startup.
+Used by first-run setup and by developers who explicitly stage a local runtime.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -13,7 +14,7 @@ import re
 import shutil
 import ssl
 import tempfile
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -65,7 +66,7 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def download_verified(asset: dict[str, str], cache_dir: Path) -> Path:
+def download_verified(asset: dict[str, str], cache_dir: Path, progress=None) -> Path:
     asset_id = asset.get("id", "")
     url = asset.get("url", "")
     expected = asset.get("sha256", "").lower()
@@ -77,38 +78,111 @@ def download_verified(asset: dict[str, str], cache_dir: Path) -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     archive = cache_dir / f"{asset_id}.zip"
     if archive.is_file() and sha256_file(archive) == expected:
-        print(f"Using verified cache: {archive.name}")
+        print(f"Using verified cache: {archive.name}", flush=True)
         return archive
     archive.unlink(missing_ok=True)
 
     temporary = archive.with_suffix(".zip.part")
-    temporary.unlink(missing_ok=True)
-    digest = hashlib.sha256()
-    request = Request(url, headers={"User-Agent": "VaultOfKnownText-runtime-installer/1.0"})
+    metadata_path = archive.with_suffix(".zip.part.json")
+    metadata = {}
     try:
-        with urlopen(request, timeout=60, context=build_download_ssl_context()) as response, temporary.open("wb") as output:
-            while True:
-                chunk = response.read(CHUNK_SIZE)
-                if not chunk:
-                    break
-                digest.update(chunk)
-                output.write(chunk)
-            output.flush()
-            os.fsync(output.fileno())
-    except (OSError, URLError) as exc:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        metadata = {}
+    offset = temporary.stat().st_size if temporary.is_file() else 0
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("url") != url
+        or not isinstance(metadata.get("etag"), str)
+        or not metadata.get("etag")
+        or offset <= 0
+    ):
         temporary.unlink(missing_ok=True)
-        raise RuntimeInstallError(f"Download failed for {asset_id}: {exc}") from exc
+        metadata_path.unlink(missing_ok=True)
+        offset = 0
+        metadata = {}
 
-    actual = digest.hexdigest()
+    headers = {"User-Agent": "VaultOfKnownText-runtime-installer/1.0"}
+    if offset:
+        headers["Range"] = f"bytes={offset}-"
+        headers["If-Range"] = metadata["etag"]
+    request = Request(url, headers=headers)
+    try:
+        response = urlopen(request, timeout=60, context=build_download_ssl_context())
+        with response:
+            final_url = response.geturl()
+            if not final_url.lower().startswith("https://"):
+                raise RuntimeInstallError("Refusing an insecure redirect for runtime asset.")
+            status = getattr(response, "status", response.getcode())
+            etag = response.headers.get("ETag")
+            if offset and status == 206:
+                content_range = response.headers.get("Content-Range", "")
+                if not content_range.startswith(f"bytes {offset}-"):
+                    raise RuntimeInstallError(f"Server returned an invalid resume range for {asset_id}.")
+                if etag and metadata.get("etag") and etag != metadata["etag"]:
+                    raise RuntimeInstallError(f"Runtime asset changed during a resumed download: {asset_id}.")
+                mode = "ab"
+            else:
+                offset = 0
+                mode = "wb"
+            total_header = response.headers.get("Content-Length")
+            total_bytes = offset + int(total_header) if total_header and total_header.isdigit() else None
+            if etag:
+                metadata_path.write_text(json.dumps({"url": url, "etag": etag}), encoding="utf-8")
+            elif mode == "wb":
+                metadata_path.unlink(missing_ok=True)
+
+            received = offset
+            with temporary.open(mode) as output:
+                while True:
+                    chunk = response.read(CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    output.write(chunk)
+                    received += len(chunk)
+                    if progress:
+                        progress({
+                            "phase": "runtime_download",
+                            "asset_id": asset_id,
+                            "bytes_received": received,
+                            "total_bytes": total_bytes,
+                        })
+                output.flush()
+                os.fsync(output.fileno())
+            if total_bytes is not None and received != total_bytes:
+                raise RuntimeInstallError(
+                    f"Incomplete runtime download for {asset_id}: expected {total_bytes} bytes, "
+                    f"received {received}. The partial file was kept for resuming."
+                )
+    except HTTPError as exc:
+        if exc.code == 416 and temporary.is_file():
+            # Accept a complete partial only when its pinned digest matches.
+            if sha256_file(temporary) == expected:
+                temporary.replace(archive)
+                metadata_path.unlink(missing_ok=True)
+                return archive
+            temporary.unlink(missing_ok=True)
+            metadata_path.unlink(missing_ok=True)
+            return download_verified(asset, cache_dir, progress=progress)
+        raise RuntimeInstallError(f"Download failed for {asset_id}: HTTP {exc.code} {exc.reason}") from exc
+    except (OSError, URLError, http.client.HTTPException) as exc:
+        # Keep the partial file and its ETag metadata so a later attempt can resume.
+        raise RuntimeInstallError(f"Download failed for {asset_id}; partial data was retained for retry: {exc}") from exc
+
+    if not temporary.is_file():
+        raise RuntimeInstallError(f"Download did not create an archive for {asset_id}.")
+    actual = sha256_file(temporary)
     if actual != expected:
         temporary.unlink(missing_ok=True)
+        metadata_path.unlink(missing_ok=True)
         raise RuntimeInstallError(
-            f"SHA-256 mismatch for {asset_id}: expected {expected}, received {actual}."
+            f"SHA-256 mismatch for {asset_id}: expected {expected}, received {actual}. "
+            "The incomplete or changed download was discarded."
         )
     temporary.replace(archive)
-    print(f"Downloaded and verified: {archive.name}")
+    metadata_path.unlink(missing_ok=True)
+    print(f"Downloaded and verified: {archive.name}", flush=True)
     return archive
-
 
 def safe_extract(archive: Path, destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
@@ -214,7 +288,7 @@ def overlay_cuda_dlls(extracted: Path, destination: Path) -> int:
     return len(matches)
 
 
-def install(lock_path: Path, output_dir: Path, cache_dir: Path) -> None:
+def install(lock_path: Path, output_dir: Path, cache_dir: Path, progress=None) -> None:
     try:
         lock = json.loads(lock_path.read_text(encoding="utf-8"))
         assets = {item["id"]: item for item in lock["llamaCpp"]["assets"]}
@@ -225,7 +299,7 @@ def install(lock_path: Path, output_dir: Path, cache_dir: Path) -> None:
         raise RuntimeInstallError(f"Could not read required pinned assets from {lock_path}: {exc}") from exc
 
     downloads = {
-        key: download_verified(asset, cache_dir)
+        key: download_verified(asset, cache_dir, progress=progress)
         for key, asset in (
             ("cuda", cuda_asset),
             ("cuda_dlls", cuda_dll_asset),
@@ -274,8 +348,12 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("runtime"))
     parser.add_argument("--cache", type=Path, default=Path(".cache/llama-runtime"))
     args = parser.parse_args()
+
+    def emit_progress(event: dict) -> None:
+        print(json.dumps({"type": "setup_progress", **event}), flush=True)
+
     try:
-        install(args.lock.resolve(), args.output.resolve(), args.cache.resolve())
+        install(args.lock.resolve(), args.output.resolve(), args.cache.resolve(), progress=emit_progress)
     except (RuntimeInstallError, zipfile.BadZipFile, OSError) as exc:
         parser.exit(1, f"ERROR: {exc}\n")
     return 0

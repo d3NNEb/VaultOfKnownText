@@ -47,6 +47,38 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vokt-python-runtime-3.14.11-win-x64
-          path: release/bootstrap/vokt-python-runtime-3.14.11-win-x64.zip
+          path: build/bootstrap/vokt-python-runtime-3.14.11-win-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-installer-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.11"
+      - name: Install Node dependencies
+        run: npm install
+      - name: Build the lightweight first-run installer
+        run: npm run build
+      - name: Verify installer artifacts
+        shell: pwsh
+        run: |
+          $setup = Get-Item "release/nsis-web/VaultOfKnownText-Setup-0.1.0.exe"
+          $package = Get-Item "release/nsis-web/vaultofknowntext-0.1.0-x64.nsis.7z"
+          if ($setup.Length -le 0 -or $package.Length -le 0) {
+            throw "The installer or companion package is empty."
+          }
+          "Setup: {0:N2} MB" -f ($setup.Length / 1MB)
+          "Companion package: {0:N2} MB" -f ($package.Length / 1MB)
+      - name: Upload Windows installer pair
+        uses: actions/upload-artifact@v4
+        with:
+          name: VaultOfKnownText-first-run-installer
+          path: release/nsis-web/*
           if-no-files-found: error
           retention-days: 30

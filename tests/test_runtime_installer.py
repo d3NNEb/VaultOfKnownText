@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
+import io
+import json
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from scripts.install_llama_runtime import (
@@ -117,6 +121,63 @@ class RuntimeInstallerTests(unittest.TestCase):
         safe_extract(archive, extracted)
         with self.assertRaisesRegex(RuntimeInstallError, "none of the expected"):
             overlay_cuda_dlls(extracted, self.root / "destination")
+
+
+    def test_runtime_download_resumes_using_etag_and_reports_progress(self):
+        import scripts.install_llama_runtime as installer
+
+        payload = b"complete-runtime-archive"
+        prefix = payload[:8]
+        suffix = payload[8:]
+        cache = self.root / "cache"
+        cache.mkdir()
+        part = cache / "asset.zip.part"
+        part.write_bytes(prefix)
+        (cache / "asset.zip.part.json").write_text(
+            json.dumps({"url": "https://example.invalid/runtime.zip", "etag": '"stable-etag"'}),
+            encoding="utf-8",
+        )
+
+        class Response(io.BytesIO):
+            status = 206
+            headers = {
+                "Content-Range": f"bytes {len(prefix)}-{len(payload) - 1}/{len(payload)}",
+                "Content-Length": str(len(suffix)),
+                "ETag": '"stable-etag"',
+            }
+
+            def geturl(self):
+                return "https://example.invalid/runtime.zip"
+
+            def getcode(self):
+                return self.status
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                self.close()
+
+        def open_resumed(request, **_kwargs):
+            self.assertEqual(request.get_header("Range"), f"bytes={len(prefix)}-")
+            self.assertEqual(request.get_header("If-range"), '"stable-etag"')
+            return Response(suffix)
+
+        events = []
+        asset = {
+            "id": "asset",
+            "url": "https://example.invalid/runtime.zip",
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        with patch.object(installer, "urlopen", side_effect=open_resumed):
+            result = installer.download_verified(asset, cache, progress=events.append)
+
+        self.assertEqual(result.read_bytes(), payload)
+        self.assertFalse(part.exists())
+        self.assertFalse((cache / "asset.zip.part.json").exists())
+        self.assertTrue(events)
+        self.assertEqual(events[-1]["bytes_received"], len(payload))
+        self.assertEqual(events[-1]["total_bytes"], len(payload))
 
 
 if __name__ == "__main__":

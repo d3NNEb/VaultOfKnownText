@@ -139,6 +139,7 @@ def _download_one(
     *,
     opener: Callable = urlopen,
     progress: bool = True,
+    progress_callback: Callable[[dict], None] | None = None,
 ) -> Path:
     target: Path = model["target"]
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -176,7 +177,7 @@ def _download_one(
             # digest. Restart cleanly rather than guessing at server state.
             part.unlink(missing_ok=True)
             metadata_path.unlink(missing_ok=True)
-            return _download_one(model, opener=opener, progress=progress)
+            return _download_one(model, opener=opener, progress=progress, progress_callback=progress_callback)
         raise ModelDownloadError(f"Download failed for {model['id']}: HTTP {exc.code} {exc.reason}") from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise ModelDownloadError(f"Download failed for {model['id']}: {exc}") from exc
@@ -233,8 +234,15 @@ def _download_one(
                     if offset + received > MAX_MODEL_BYTES:
                         raise ModelDownloadError(f"Model download exceeded the safety limit: {model['id']}.")
                     output.write(chunk)
-                    if progress and received >= next_report:
-                        downloaded = offset + received
+                    downloaded = offset + received
+                    if progress_callback:
+                        progress_callback({
+                            "phase": "model_download",
+                            "asset_id": model["id"],
+                            "bytes_received": downloaded,
+                            "total_bytes": total_size,
+                        })
+                    if progress and not progress_callback and received >= next_report:
                         if total_size:
                             percent = min(100, downloaded * 100 // total_size)
                             print(f"\r  {model['id']}: {percent:3d}% ({downloaded:,}/{total_size:,} bytes)", end="", flush=True)
@@ -287,6 +295,7 @@ def install_models(
     only: set[str] | None = None,
     opener: Callable = urlopen,
     progress: bool = True,
+    progress_callback: Callable[[dict], None] | None = None,
 ) -> list[Path]:
     plan = load_model_plan(lock_path, manifest_path, data_root)
     if only:
@@ -297,7 +306,7 @@ def install_models(
     installed: list[Path] = []
     for model in plan:
         print(f"\nModel: {model['id']} | role: {model['role']} | license: {model['license']}")
-        installed.append(_download_one(model, opener=opener, progress=progress))
+        installed.append(_download_one(model, opener=opener, progress=progress, progress_callback=progress_callback))
     return installed
 
 
@@ -308,12 +317,18 @@ def main() -> int:
     parser.add_argument("--data-root", type=Path, default=get_data_root())
     parser.add_argument("--only", action="append", dest="only", help="Install only this model ID; may be repeated.")
     args = parser.parse_args()
+
+    def emit_progress(event: dict) -> None:
+        print(json.dumps({"type": "setup_progress", **event}), flush=True)
+
     try:
         paths = install_models(
             args.lock.resolve(),
             args.manifest.resolve(),
             args.data_root.resolve(),
             only=set(args.only) if args.only else None,
+            progress=False,
+            progress_callback=emit_progress,
         )
     except ModelDownloadError as exc:
         parser.exit(1, f"\nERROR: {exc}\n")

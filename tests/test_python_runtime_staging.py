@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 import tempfile
 import unittest
+import json
 import zipfile
 from unittest.mock import patch
 
@@ -49,6 +50,11 @@ class PythonRuntimeStagingTests(unittest.TestCase):
                 names = set(bundle.namelist())
             self.assertIn("python/python.exe", names)
             self.assertIn("python/Lib/site-packages/sample_dependency/__init__.py", names)
+            lock_path = archive.parent / "bootstrap-lock.json"
+            lock = json.loads(lock_path.read_text(encoding="utf-8"))
+            self.assertEqual(lock["archive"], archive.name)
+            self.assertEqual(lock["sizeBytes"], archive.stat().st_size)
+            self.assertEqual(len(lock["sha256"]), 64)
 
     def test_safe_extract_rejects_parent_directory_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:

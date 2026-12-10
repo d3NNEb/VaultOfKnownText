@@ -5,6 +5,10 @@ const elements = {
   startupScreen: document.getElementById('startup-screen'),
   startupHeading: document.getElementById('startup-heading'),
   startupMessage: document.getElementById('startup-message'),
+  startupProgress: document.getElementById('startup-progress'),
+  startupProgressBar: document.getElementById('startup-progress-bar'),
+  startupProgressLabel: document.getElementById('startup-progress-label'),
+  startupProgressDetail: document.getElementById('startup-progress-detail'),
   startupError: document.getElementById('startup-error'),
   startupRetry: document.getElementById('startup-retry'),
   overviewAddDocuments: document.getElementById('overview-add-documents'),
@@ -59,6 +63,8 @@ let libraries = [];
 let selectedLibraryId = null;
 let backendReady = false;
 let engineReady = false;
+let backendEventUnsubscribe;
+let setupEventUnsubscribe;
 let startupInProgress = false;
 let documentsLoadInProgress = false;
 let documentsSyncActive = false;
@@ -918,12 +924,50 @@ async function removeDocument(documentInfo) {
 }
 
 
+function handleSetupEvent(event) {
+  if (!event || typeof event.phase !== 'string') return;
+  if (event.phase === 'error') {
+    showStartupError(event.message || 'First-run setup failed.');
+    return;
+  }
+
+  const headings = {
+    python: ['Preparing your private runtime', 'Installing the local Python environment…'],
+    starting: ['Preparing your workspace', 'Downloading and verifying local inference components…'],
+    runtime_prepare: ['Preparing the inference runtime', 'Getting the local inference engine ready…'],
+    runtime_download: ['Downloading the inference runtime', 'Downloading the components needed to run AI locally…'],
+    model_prepare: ['Preparing your AI models', 'Getting your local AI models ready…'],
+    model_download: ['Downloading your AI models', 'Downloading the language and embedding models…'],
+    complete: ['Starting your workspace', 'All components have been downloaded and verified. Starting local services…']
+  };
+  const copy = headings[event.phase] || ['Preparing your workspace', event.message || 'Setting up local components…'];
+  elements.startupHeading.textContent = copy[0];
+  elements.startupMessage.textContent = event.message || copy[1];
+
+  if (Number.isFinite(event.bytes_received)) {
+    elements.startupProgress.hidden = false;
+    const received = Number(event.bytes_received);
+    const total = Number(event.total_bytes) || 0;
+    const percent = total > 0 ? Math.min(100, received / total * 100) : 0;
+    elements.startupProgressBar.style.width = percent.toFixed(1) + '%';
+    elements.startupProgressLabel.textContent = (event.asset_id || 'Component') +
+      ' — ' + formatBytes(received) + (total > 0 ? ' of ' + formatBytes(total) : ' downloaded');
+    elements.startupProgressDetail.textContent = total > 0 ? Math.floor(percent) + '% complete' : 'Download in progress';
+  } else if (event.phase === 'python' || event.phase === 'starting' ||
+             event.phase === 'runtime_prepare' || event.phase === 'model_prepare') {
+    elements.startupProgress.hidden = false;
+    elements.startupProgressBar.style.width = '0%';
+    elements.startupProgressLabel.textContent = event.message || copy[1];
+    elements.startupProgressDetail.textContent = 'This is a one-time setup. Downloads can resume if interrupted.';
+  }
+}
+
 function showStartupError(message) {
   elements.startupHeading.textContent = 'We couldn’t start your workspace';
-  elements.startupMessage.textContent = 'VaultOfKnownText was unable to initialize its local services.';
+  elements.startupMessage.textContent = 'VaultOfKnownText could not prepare or start its local services.';
   elements.startupError.textContent = message;
   elements.startupError.hidden = false;
-  elements.startupRetry.hidden = !backendReady;
+  elements.startupRetry.hidden = false;
   elements.startupRetry.textContent = 'Try again';
   startupInProgress = false;
 }
@@ -938,6 +982,7 @@ async function startEngine() {
   startupInProgress = true;
   elements.startupRetry.hidden = true;
   elements.startupError.hidden = true;
+  elements.startupProgress.hidden = true;
   elements.startupHeading.textContent = 'Preparing your workspace';
   elements.startupMessage.textContent = 'Starting the local AI engine and loading your models…';
   try {
@@ -953,15 +998,21 @@ async function startEngine() {
 }
 
 async function initialize() {
-  window.vault.onBackendEvent(handleBackendEvent);
+  if (!backendEventUnsubscribe) backendEventUnsubscribe = window.vault.onBackendEvent(handleBackendEvent);
+  if (!setupEventUnsubscribe) setupEventUnsubscribe = window.vault.onSetupEvent(handleSetupEvent);
+  elements.startupRetry.hidden = true;
+  elements.startupError.hidden = true;
+  elements.startupProgress.hidden = true;
   elements.startupHeading.textContent = 'Preparing your workspace';
-  elements.startupMessage.textContent = 'Connecting to your private local services…';
+  elements.startupMessage.textContent = 'First launch downloads and verifies local AI components. An internet connection is required; after setup, the app works offline.';
   try {
+    await window.vault.startSetup();
     const backend = await window.vault.getBackendStatus();
-    if (!backend.running) throw new Error('The local application service is not running. Close and reopen VaultOfKnownText to try again.');
+    if (!backend.running) throw new Error('The local application service did not start. Please try again.');
+    backendReady = true;
     await window.vault.sendBackendMessage({ type: 'ping' });
   } catch (error) {
-    showStartupError(error.message);
+    showStartupError(error.message || 'The local workspace could not be prepared.');
   }
 }
 

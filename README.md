@@ -20,27 +20,32 @@ VaultOfKnownText turns your documents into a searchable, conversational knowledg
 - **GPU acceleration and CPU support** — the runtime includes CUDA and CPU builds; CUDA is preferred when available.
 - **Source-file safety** — indexing reads source files. Removing an indexed document or library does not delete original files.
 
-## Fully offline operation
+## Offline operation after setup
 
-The Windows release installer includes the private Python runtime and dependencies, llama.cpp runtime files, and the application's model weights.
+The Windows installer includes the application, a private Python runtime, and its backend dependencies. The larger llama.cpp inference runtimes and GGUF model weights are downloaded automatically the first time you launch the app.
 
 The installer is distributed as **two files that must be kept together in the same folder**:
 
 1. VaultOfKnownText-Setup-0.1.0.exe
 2. vaultofknowntext-0.1.0-x64.nsis.7z
 
-The setup executable uses the companion archive as its local installation package when the two files are side by side. Keep both files together during installation. Once installed, the application runs without an internet connection. No model or runtime download is needed during normal use.
+The setup executable uses the companion archive as its local installation package when the two files are side by side. Keep both files together during installation.
 
-The packaged installer and a fresh offline installation were tested on Windows. The installed application was also launched and used offline after installation.
+**An internet connection is required for first-launch setup.** The app downloads the pinned CUDA runtime, CPU fallback runtime, CUDA support libraries, generation model, and embedding model. Downloads are SHA-256 verified, and interrupted downloads can resume when you retry setup. Components are stored under:
+
+    %LOCALAPPDATA%\VaultOfKnownText
+
+After setup completes, document processing, indexing, search, embeddings, and AI answers run entirely on the device. The app does not need internet access for normal use.
 
 ## First launch and workflow
 
 1. Install using the setup executable with its companion .nsis.7z archive in the same folder.
-2. Launch VaultOfKnownText and create or select a library.
-3. Add individual documents or register a folder to watch.
-4. Start the local engine. Documents are processed automatically; there is no separate Generate embeddings step.
-5. Open **Ask your vault**, ask a question, and inspect the source references attached to the answer.
-6. Continue previous conversations or start a new one.
+2. Launch VaultOfKnownText. The first launch prepares the private Python runtime, downloads the inference runtimes and models, and verifies every component. Progress is shown on screen; retrying resumes supported interrupted downloads.
+3. After setup finishes, create or select a library.
+4. Add individual documents or register a folder to watch.
+5. Documents are processed automatically; there is no separate Generate embeddings step.
+6. Open **Ask your vault**, ask a question, and inspect the source references attached to the answer.
+7. Continue previous conversations or start a new one.
 
 Watched-folder processing runs sequentially. Unchanged documents that already have embeddings are left alone during subsequent scans. Failed documents can be retried. Removing a document removes its indexed content but leaves the original file untouched; a persistent exclusion prevents a watched folder from immediately adding it again. Explicitly selecting that file through **Add documents** adds it back.
 
@@ -117,11 +122,11 @@ On Windows, the development launcher uses py -3.12. Set VOKT_PYTHON to an explic
 
 ### Build the Windows offline installer
 
-Install Python 3.14.x x64 and ensure the verified model files are present in the current user's application data directory. Then run:
+Install Python 3.14.x x64, then run:
 
     npm run build
 
-The build stages the llama.cpp runtime, private Python runtime, dependencies, and model files before running electron-builder. Output is written to release\nsis-web\. Distribute the setup executable and matching .nsis.7z companion archive together.
+The build stages the private Python runtime and backend dependencies, then packages the small application installer. The llama.cpp runtime archives and GGUF model weights are acquired by the installed application during first launch, not copied into the installer. Output is written to release\nsis-web\. Distribute the setup executable and matching .nsis.7z companion archive together.
 
 See [Development](docs/DEVELOPMENT.md) for detailed build steps and [Architecture](docs/ARCHITECTURE.md) for process boundaries and data flow.
 
@@ -130,7 +135,7 @@ See [Development](docs/DEVELOPMENT.md) for detailed build steps and [Architectur
     py -3.12 -m unittest discover -s tests -v
     npm test
 
-The Python suite covers backend behavior. GitHub Actions also runs JavaScript checks and packaged Python-runtime staging. The Node test command currently reports zero Node test cases; it should not be interpreted as a substitute for the backend suite.
+The Python suite covers backend behavior. GitHub Actions also runs JavaScript syntax checks, stages and smoke-tests the private Python bootstrap, and builds the lightweight Windows installer. The Node test command currently reports zero Node test cases; it should not be interpreted as a substitute for the backend suite.
 
 ## Repository layout
 
