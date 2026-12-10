@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron');
 const { spawn, execFile } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
@@ -332,6 +332,19 @@ app.whenReady().then(() => {
       filters: [{ name: 'Supported documents', extensions: ['txt', 'md', 'markdown', 'html', 'htm', 'epub', 'pdf', 'docx', 'rtf'] }]
     });
     return result.canceled ? [] : result.filePaths;
+  });
+
+  ipcMain.handle('file:show-in-folder', async (_event, filePath) => {
+    if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) {
+      throw new TypeError('Invalid source file path.');
+    }
+    const resolvedPath = path.resolve(filePath);
+    const stats = await fs.stat(resolvedPath);
+    if (!stats.isFile()) {
+      throw new Error('The source path is not a file.');
+    }
+    shell.showItemInFolder(resolvedPath);
+    return { opened: true };
   });
   ipcMain.handle('backend:send', (_event, message) => {
     if (!message || typeof message !== 'object' || typeof message.type !== 'string') {

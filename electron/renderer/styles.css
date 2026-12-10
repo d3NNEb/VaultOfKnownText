@@ -204,3 +204,9 @@
 .answer-provenance.documents{background:#173c37;color:#6ee7b7}
 .answer-provenance.general{background:#1b3150;color:#9dc4ff}
 @media(max-width:1100px){.chat-heading-actions{align-items:flex-start;flex-direction:column}.knowledge-mode-control select{max-width:100%}}
+
+
+/* Source filename opens its containing folder in File Explorer. */
+.source-file-link{display:block;max-width:100%;padding:0;border:0;background:transparent;color:#9fc2f5;font:inherit;font-size:inherit;font-weight:650;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.source-file-link:hover{color:#dceaff;text-decoration:underline}
+.source-file-link:focus-visible{outline:2px solid #78adf5;outline-offset:3px;border-radius:2px}

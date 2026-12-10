@@ -397,14 +397,21 @@ function renderConversationList(conversations) {
 
 function renderSourceCard(source) {
   const card = createElement('article', 'source-inline-card');
-  card.append(createElement('strong', 'source-title', source.filename || 'Source document'));
-  const location = [
-    source.heading,
-    source.page_number != null ? 'Page ' + source.page_number : null,
-    source.chapter
-  ].filter(Boolean).join(' · ');
-  if (location) card.append(createElement('span', 'source-location', location));
-  if (source.path) card.append(createElement('span', 'source-path', source.path));
+  const filename = createElement('button', 'source-file-link', source.filename || 'Source document');
+  filename.type = 'button';
+  filename.title = 'Show this file in File Explorer';
+  filename.addEventListener('click', async () => {
+    if (!source.path) {
+      showToast('The source file location is unavailable.', true);
+      return;
+    }
+    try {
+      await window.vault.showFileInFolder(source.path);
+    } catch (error) {
+      showToast(error.message || 'Could not open the source file location.', true);
+    }
+  });
+  card.append(filename);
   if (source.excerpt) card.append(createElement('p', 'source-excerpt', source.excerpt));
   return card;
 }
